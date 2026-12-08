@@ -59,12 +59,18 @@ if [ -x /usr/bin/dumpcap ]; then
     setcap cap_net_raw,cap_net_admin=eip /usr/bin/dumpcap || true
 fi
 
-# 5. Compilation du binaire unifié ApeOS (/usr/local/bin/apeos) puis nettoyage des sources
+# 5. Compilation des binaires natifs ApeOS (/usr/local/bin/apeos & /usr/local/bin/apeplan) puis nettoyage des sources
 if [ -d /usr/local/src/apeos ] && command -v go >/dev/null 2>&1; then
     echo "==> [ApeOS Hook] Compilation du binaire /usr/local/bin/apeos..."
     (cd /usr/local/src/apeos && CGO_ENABLED=0 go build -ldflags="-s -w" -o /usr/local/bin/apeos .)
     chmod 755 /usr/local/bin/apeos
     rm -rf /usr/local/src/apeos
+fi
+if [ -d /usr/local/src/apeplan ] && command -v go >/dev/null 2>&1; then
+    echo "==> [ApeOS Hook] Compilation du binaire /usr/local/bin/apeplan..."
+    (cd /usr/local/src/apeplan && GOTOOLCHAIN=auto CGO_ENABLED=0 go build -ldflags="-s -w" -o /usr/local/bin/apeplan .)
+    chmod 755 /usr/local/bin/apeplan
+    rm -rf /usr/local/src/apeplan
 fi
 
 # 5a. Installation automatique de Yazi (binaire statique musl compatible Debian 12/13, ARM64 & AMD64)
@@ -377,6 +383,9 @@ if [ -f /lib/systemd/system/systemd-timesyncd.service ]; then
 fi
 if [ -f /lib/systemd/system/apparmor.service ]; then
     systemctl enable apparmor.service || true
+fi
+if [ -f /etc/systemd/user/apeplan.service ]; then
+    systemctl --global enable apeplan.service || true
 fi
 # Activer libvirtd à la demande (socket) : 0 Mo RAM et 0 CPU tant que virt-manager n'est pas ouvert
 if [ -f /lib/systemd/system/libvirtd.socket ]; then

@@ -44,7 +44,8 @@ bindsym $mod+Shift+s exec --no-startup-id flameshot gui
 
 # Raccourcis rapides ApeOS
 bindsym $mod+a exec kitty -e apeos
-bindsym $mod+Shift+t exec kitty -e apeos todo
+bindsym $mod+Shift+t exec kitty -e apeplan
+bindsym $mod+Shift+a exec --no-startup-id apeplan rofi-capture
 bindsym $mod+F1 exec --no-startup-id apeos cheatsheet
 bindsym $mod+b exec firefox-esr
 bindsym $mod+l exec --no-startup-id apeos lock

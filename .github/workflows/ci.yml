@@ -65,6 +65,34 @@ jobs:
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o /tmp/apeos-amd64 .
           ls -lh /tmp/apeos-arm64 /tmp/apeos-amd64
 
+  go-apeplan:
+    name: Go apeplan (vet, test, fuzz, cross-compile)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: config/includes.chroot/usr/local/src/apeplan
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: config/includes.chroot/usr/local/src/apeplan/go.mod
+
+      - name: Go vet, tests (-race) & fuzz smoke test
+        run: |
+          go vet ./...
+          go test -race -v ./...
+          go test -fuzz=FuzzParseICS -fuzztime=3s .
+          go test -fuzz=FuzzParseQuickCapture -fuzztime=3s .
+
+      - name: Cross-compilation ARM64 & AMD64
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o /tmp/apeplan-arm64 .
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o /tmp/apeplan-amd64 .
+          ls -lh /tmp/apeplan-arm64 /tmp/apeplan-amd64
+
   shell-and-config:
     name: Validation scripts, hooks & JSON
     runs-on: ubuntu-latest
