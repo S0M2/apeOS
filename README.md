@@ -68,7 +68,7 @@
 ## Points forts
 
 - **Rapide & basse consommation** — Debian 13 (`trixie`) + noyau `trixie-backports` (Linux 7.3+), initramfs & SquashFS `zstd`, `zRAM`, `TLP`, `earlyoom`, `libvirtd` activé uniquement à la demande par socket, scratchpad Kitty lancé à la demande.
-- **Un seul outil système natif (`apeos`)** — Centre de contrôle TUI (`Super + A`), gestionnaire de tâches & projets à la `dooit` (`apeos todo`), presse-papiers sécurisé anti-secrets (`apeos clipd`), workspaces dynamiques, chrono/Pomodoro discret, mode nuit `3800K` sans daemon (`apeos night`), bascule clavier `FR/US`, mise à jour (`apeos update`) et diagnostic (`apeos doctor`).
+- **Suite native Go « Dusk Gibbon »** — 9 outils légers compilés statiquement (`apeos`, `apeplan`, `apefeed`, `apepass`, `apeaudio`, `apenet`, `apebt`, `apepod`, `apemon`) accessibles en 1 mot dans Zsh (`calendrier`, `rss`, `pass`, `audio`, `net`, `bt`, `pod`, `mon`), plus presse-papiers sécurisé anti-secrets (`apeos clipd`), mode nuit `3800K` sans daemon, bascule clavier `FR/US`, mise à jour (`apeos update`) et diagnostic (`apeos doctor`).
 - **Sécurité & confidentialité intégrées** — Pare-feu **UFW** actif, **AppArmor**, verrouillage automatique à la mise en veille (`xss-lock` + `i3lock`), randomisation MAC Wi-Fi (NetworkManager), trousseau `gnome-keyring`, support chiffrement disque **LUKS** hors-ligne dans Calamares, filtrage automatique des clés privées / JWT / tokens dans le presse-papiers.
 - **Multi-architecture & installable hors-ligne** — Build reproductible **ARM64** (Apple Silicon / serveurs ARM) et **AMD64** (PC / serveurs x86_64 avec microcodes Intel/AMD), démarrage UEFI + **PXE**, installateur SSD **Calamares** qui nettoie automatiquement la session Live (`liveGibbon`) et configure `fstrim.timer`.
 - **Startpage Firefox hors-ligne** — Hub « Dusk Gibbon » intégré servant à la fois de page d'accueil (recherche multi-moteurs `!gh`, `!cve`, `!deb`, `!aw`, `!edb`, favoris éditables, bloc-notes local) et de documentation interactive / tutoriel ApeOS.
@@ -136,7 +136,7 @@ Le workflow [release.yml](.github/workflows/release.yml) compile automatiquement
 | Raccourci | Action |
 | :--- | :--- |
 | `Super + A` | Centre de contrôle **ApeOS** (Dashboard, Bureaux, Chrono, Presse-papiers) |
-| `Super + Shift + T` | **ApeOS Todo** (projets, priorités `P1..P3`, échéances, tags) |
+| `Super + Shift + T` | **ApePlan** — Agenda (semaine/mois, `.ics`) & Tâches (`Super + Shift + A` capture rapide) |
 | `Super + Enter` | Terminal **Kitty** (Zsh + Powerlevel10k) |
 | `Super + Shift + Enter` | Terminal **Scratchpad** flottant (lancé à la demande) |
 | `Super + E` | Explorateur de fichiers **Yazi** (alias `y` dans Zsh) |
@@ -158,7 +158,8 @@ Le workflow [release.yml](.github/workflows/release.yml) compile automatiquement
 
 | Catégorie | Outils inclus |
 | :--- | :--- |
-| **Bureau & TUI** | `i3-wm`, `polybar`, `picom`, `rofi`, `dunst`, `kitty`, `yazi`, `apeos` (`todo`, `clip`, `timer`), `clin`, `calcurse`, `kew`, `aerc`, `pass`, `glow`, `btop`, `ncdu`, `zathura`, `nsxiv`, `mpv`, `flameshot`, `autorandr`, `pulsemixer` |
+| **Suite native ApeOS** | `apeos` (centre de contrôle), `apeplan` (`calendrier`), `apefeed` (`rss`), `apepass` (`pass`), `apeaudio` (`audio`), `apenet` (`net`), `apebt` (`bt`), `apepod` (`pod`), `apemon` (`mon`) |
+| **Bureau & TUI** | `i3-wm`, `polybar`, `picom`, `rofi`, `dunst`, `kitty`, `yazi`, `clin`, `kew`, `aerc`, `glow`, `btop`, `ncdu`, `zathura`, `nsxiv`, `mpv`, `flameshot`, `autorandr` |
 | **Développement** | `vsrustium` (`code`), `neovim`, `lazygit`, `golang-go`, `rustc`, `cargo`, `clang`, `cmake`, `build-essential`, `python3`, `podman` (`podman-docker`) |
 | **CyberSec & Réseau** | `nmap`, `masscan`, `wireshark`, `termshark`, `tshark`, `tcpdump`, `ffuf`, `nikto`, `sqlmap`, `httpie`, `hydra`, `john`, `aircrack-ng`, `gdb`, `strace`, `binwalk`, `foremost`, `sleuthkit`, `exiftool`, `scapy`, `openvpn`, `wireguard`, `tor`, `proxychains4`, `macchanger`, wordlists légères (`/usr/share/wordlists/apeos/`) |
 | **Virtualisation** | `qemu-system-x86`, `qemu-system-arm`, `libvirt` (socket on-demand), `virt-manager`, `ovmf`, `qemu-efi-aarch64`, `swtpm` |

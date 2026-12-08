@@ -1,0 +1,630 @@
+#!/usr/bin/env python3
+"""ApeOS 2.0 ("Dusk Gibbon") — Centre de contrôle & notifications GTK3."""
+
+import json
+import os
+import signal
+import subprocess
+import sys
+
+PID_FILE = "/tmp/apeos-cc.pid"
+
+
+def toggle_existing() -> bool:
+    """Ferme l'instance déjà ouverte si on relance apeos-cc (comportement toggle)."""
+    if os.path.exists(PID_FILE):
+        try:
+            with open(PID_FILE, "r", encoding="utf-8") as f:
+                pid = int(f.read().strip())
+            os.kill(pid, signal.SIGTERM)
+            try:
+                os.remove(PID_FILE)
+            except OSError:
+                pass
+            return True
+        except (ValueError, ProcessLookupError, PermissionError):
+            try:
+                os.remove(PID_FILE)
+            except OSError:
+                pass
+    return False
+
+
+if toggle_existing():
+    sys.exit(0)
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
+
+CSS = b"""
+window {
+    background-color: #131016;
+    color: #f3ece7;
+    font-family: "JetBrainsMono Nerd Font", monospace;
+    font-size: 12px;
+}
+
+.panel-root {
+    background-color: #131016;
+    border: 1px solid #2f2738;
+    border-radius: 10px;
+    padding: 16px;
+}
+
+.panel-title {
+    color: #f3ece7;
+    font-weight: bold;
+    font-size: 13px;
+}
+
+.icon-btn {
+    background: #1d1822;
+    color: #9e919b;
+    border: 1px solid #2f2738;
+    border-radius: 6px;
+    padding: 4px 9px;
+    min-height: 0;
+    min-width: 0;
+}
+
+.icon-btn:hover {
+    color: #f3ece7;
+    border-color: #ff7a3d;
+}
+
+.tile {
+    background: #1d1822;
+    color: #f3ece7;
+    border: 1px solid #2f2738;
+    border-radius: 8px;
+    padding: 10px 12px;
+}
+
+.tile:hover {
+    border-color: #9e919b;
+}
+
+.tile-on {
+    background: #ff7a3d;
+    color: #131016;
+    border-color: #ff7a3d;
+}
+
+.tile-on-lav {
+    background: #be7ef2;
+    color: #131016;
+    border-color: #be7ef2;
+}
+
+.tile-title {
+    font-weight: bold;
+    font-size: 11px;
+}
+
+.tile-sub {
+    font-size: 10px;
+    opacity: 0.78;
+}
+
+.section-label {
+    color: #be7ef2;
+    font-weight: bold;
+    font-size: 10px;
+    letter-spacing: 1px;
+}
+
+.slider-label {
+    color: #9e919b;
+    font-size: 11px;
+}
+
+scale trough {
+    background-color: #2f2738;
+    border-radius: 4px;
+    min-height: 6px;
+}
+
+scale highlight {
+    background-color: #ff7a3d;
+    border-radius: 4px;
+}
+
+scale slider {
+    background-color: #f3ece7;
+    border: 2px solid #ff7a3d;
+    border-radius: 99px;
+    min-width: 14px;
+    min-height: 14px;
+    margin: -5px 0;
+}
+
+.sep {
+    background-color: #2f2738;
+    min-height: 1px;
+    margin: 4px 0;
+}
+
+.notif-card {
+    background: #1d1822;
+    border: 1px solid #2f2738;
+    border-radius: 7px;
+    padding: 8px 10px;
+}
+
+.notif-app {
+    color: #be7ef2;
+    font-size: 10px;
+    font-weight: bold;
+}
+
+.notif-sum {
+    color: #f3ece7;
+    font-size: 11px;
+    font-weight: bold;
+}
+
+.notif-body {
+    color: #9e919b;
+    font-size: 10px;
+}
+
+.muted {
+    color: #9e919b;
+    font-size: 11px;
+}
+
+.clear-btn {
+    background: transparent;
+    color: #9e919b;
+    border: none;
+    padding: 2px 6px;
+    font-size: 10px;
+    min-height: 0;
+}
+
+.clear-btn:hover {
+    color: #f25f5c;
+}
+"""
+
+
+def run_out(cmd: list[str], timeout: float = 2.0) -> str:
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return res.stdout.strip()
+    except Exception:
+        return ""
+
+
+def run_bg(cmd: list[str]) -> None:
+    try:
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
+
+
+def get_wifi_state() -> tuple[bool, str]:
+    radio = run_out(["nmcli", "radio", "wifi"]).lower()
+    on = radio == "enabled"
+    if not on:
+        return False, "Désactivé"
+    active = run_out(["nmcli", "-t", "-f", "ACTIVE,SSID", "dev", "wifi"])
+    for line in active.splitlines():
+        if line.startswith("yes:"):
+            ssid = line.split(":", 1)[1].strip()
+            return True, (ssid[:15] + "…") if len(ssid) > 16 else (ssid or "Connecté")
+    return True, "Activé"
+
+
+def get_bt_state() -> tuple[bool, str]:
+    out = run_out(["bluetoothctl", "show"])
+    on = "Powered: yes" in out
+    return on, "Activé" if on else "Éteint"
+
+
+def get_airplane_state() -> tuple[bool, str]:
+    out = run_out(["rfkill", "list"])
+    if not out:
+        return False, "Inactif"
+    soft_blocks = [line for line in out.splitlines() if "Soft blocked:" in line]
+    if soft_blocks and all("yes" in line for line in soft_blocks):
+        return True, "Actif"
+    return False, "Inactif"
+
+
+def get_dnd_state() -> tuple[bool, str]:
+    paused = run_out(["dunstctl", "is-paused"]).lower() == "true"
+    return paused, "Silencieux" if paused else "Actif"
+
+
+def get_night_state() -> tuple[bool, str]:
+    on = os.path.exists("/tmp/apeos-night.on")
+    return on, "3800K" if on else "Éteint"
+
+
+def get_kb_state() -> tuple[bool, str]:
+    out = run_out(["setxkbmap", "-query"])
+    layout = "fr"
+    for line in out.splitlines():
+        if line.startswith("layout:"):
+            layout = line.split(":", 1)[1].strip().split(",")[0].upper()
+            break
+    return layout == "US", layout
+
+
+def get_volume() -> tuple[int, bool]:
+    out = run_out(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"])
+    # ex: "Volume: 0.65" ou "Volume: 0.65 [MUTED]"
+    muted = "MUTED" in out
+    parts = out.split()
+    val = 50
+    if len(parts) >= 2:
+        try:
+            val = int(round(float(parts[1]) * 100))
+        except ValueError:
+            pass
+    return max(0, min(150, val)), muted
+
+
+def get_brightness() -> int | None:
+    out = run_out(["brightnessctl", "-m"])
+    if not out:
+        return None
+    parts = out.split(",")
+    if len(parts) >= 4:
+        try:
+            return int(parts[3].rstrip("%"))
+        except ValueError:
+            return None
+    return None
+
+
+def get_notifications() -> list[tuple[str, str, str]]:
+    out = run_out(["dunstctl", "history"])
+    if not out:
+        return []
+    try:
+        data = json.loads(out)
+        items = data.get("data", [[]])[0]
+    except Exception:
+        return []
+    result = []
+    for n in items[:6]:
+        app = str(n.get("appname", {}).get("data", "Système"))
+        summary = str(n.get("summary", {}).get("data", "")).strip()
+        body = str(n.get("body", {}).get("data", "")).replace("\n", " ").strip()
+        if summary or body:
+            result.append((app, summary or "(sans titre)", body))
+    return result
+
+
+class TileButton(Gtk.Button):
+    def __init__(self, icon: str, title: str, active_class: str, on_click):
+        super().__init__()
+        self.active_class = active_class
+        self.get_style_context().add_class("tile")
+        self.set_relief(Gtk.ReliefStyle.NONE)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        self.icon_lbl = Gtk.Label(label=icon)
+        self.icon_lbl.set_halign(Gtk.Align.START)
+
+        txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        self.title_lbl = Gtk.Label(label=title)
+        self.title_lbl.set_halign(Gtk.Align.START)
+        self.title_lbl.get_style_context().add_class("tile-title")
+
+        self.sub_lbl = Gtk.Label(label="...")
+        self.sub_lbl.set_halign(Gtk.Align.START)
+        self.sub_lbl.set_ellipsize(Pango.EllipsizeMode.END)
+        self.sub_lbl.get_style_context().add_class("tile-sub")
+
+        txt.pack_start(self.title_lbl, False, False, 0)
+        txt.pack_start(self.sub_lbl, False, False, 0)
+        box.pack_start(self.icon_lbl, False, False, 0)
+        box.pack_start(txt, True, True, 0)
+        self.add(box)
+        self.connect("clicked", lambda _b: on_click())
+
+    def set_state(self, active: bool, sub: str) -> None:
+        ctx = self.get_style_context()
+        if active:
+            ctx.add_class(self.active_class)
+        else:
+            ctx.remove_class(self.active_class)
+        self.sub_lbl.set_text(sub)
+
+
+class ControlCenter(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="ApeOS Control Center")
+        self.set_wmclass("apeos-cc", "apeos-cc")
+        self.set_decorated(False)
+        self.set_resizable(False)
+        self.set_skip_taskbar_hint(True)
+        self.set_skip_pager_hint(True)
+        self.set_keep_above(True)
+        self.set_default_size(340, 10)
+
+        self._updating_sliders = False
+        self._closing = False
+
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        root.get_style_context().add_class("panel-root")
+        self.add(root)
+
+        # --- En-tête ---
+        hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        title = Gtk.Label(label="Centre de contrôle")
+        title.set_halign(Gtk.Align.START)
+        title.get_style_context().add_class("panel-title")
+        hdr.pack_start(title, True, True, 0)
+
+        btn_tui = Gtk.Button(label="⚙")
+        btn_tui.set_tooltip_text("Centre de contrôle TUI (apeos)")
+        btn_tui.get_style_context().add_class("icon-btn")
+        btn_tui.connect("clicked", lambda _b: self._launch_and_close(["kitty", "-e", "apeos"]))
+        hdr.pack_end(btn_tui, False, False, 0)
+
+        btn_pwr = Gtk.Button(label="⏻")
+        btn_pwr.set_tooltip_text("Menu d'alimentation")
+        btn_pwr.get_style_context().add_class("icon-btn")
+        btn_pwr.connect("clicked", lambda _b: self._launch_and_close(["apeos", "power-menu"]))
+        hdr.pack_end(btn_pwr, False, False, 0)
+        root.pack_start(hdr, False, False, 0)
+
+        # --- Grille 2x3 de tuiles ---
+        grid = Gtk.Grid(column_spacing=8, row_spacing=8)
+        grid.set_column_homogeneous(True)
+
+        self.t_wifi = TileButton("󰖩", "Wi-Fi", "tile-on", self._toggle_wifi)
+        self.t_bt = TileButton("󰂯", "Bluetooth", "tile-on-lav", self._toggle_bt)
+        self.t_air = TileButton("󰀝", "Mode Avion", "tile-on", self._toggle_airplane)
+        self.t_dnd = TileButton("󰂛", "Silencieux", "tile-on-lav", self._toggle_dnd)
+        self.t_night = TileButton("󰖔", "Mode Nuit", "tile-on", self._toggle_night)
+        self.t_kb = TileButton("󰌌", "Clavier", "tile-on-lav", self._toggle_kb)
+
+        grid.attach(self.t_wifi, 0, 0, 1, 1)
+        grid.attach(self.t_bt, 1, 0, 1, 1)
+        grid.attach(self.t_air, 0, 1, 1, 1)
+        grid.attach(self.t_dnd, 1, 1, 1, 1)
+        grid.attach(self.t_night, 0, 2, 1, 1)
+        grid.attach(self.t_kb, 1, 2, 1, 1)
+        root.pack_start(grid, False, False, 0)
+
+        # --- Sliders Volume & Luminosité ---
+        sep1 = Gtk.Box()
+        sep1.get_style_context().add_class("sep")
+        root.pack_start(sep1, False, False, 0)
+
+        vol_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.vol_btn = Gtk.Button(label="󰕾")
+        self.vol_btn.get_style_context().add_class("icon-btn")
+        self.vol_btn.connect("clicked", lambda _b: self._toggle_mute())
+        self.vol_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 120, 5)
+        self.vol_scale.set_draw_value(False)
+        self.vol_scale.connect("value-changed", self._on_vol_changed)
+        self.vol_lbl = Gtk.Label(label="50%")
+        self.vol_lbl.set_width_chars(4)
+        self.vol_lbl.get_style_context().add_class("slider-label")
+        vol_row.pack_start(self.vol_btn, False, False, 0)
+        vol_row.pack_start(self.vol_scale, True, True, 0)
+        vol_row.pack_end(self.vol_lbl, False, False, 0)
+        root.pack_start(vol_row, False, False, 0)
+
+        self.bri_scale = None
+        self.bri_lbl = None
+        if get_brightness() is not None:
+            bri_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            bri_ic = Gtk.Label(label="󰃠")
+            bri_ic.set_margin_start(6)
+            bri_ic.set_margin_end(4)
+            bri_ic.get_style_context().add_class("slider-label")
+            self.bri_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 5, 100, 5)
+            self.bri_scale.set_draw_value(False)
+            self.bri_scale.connect("value-changed", self._on_bri_changed)
+            self.bri_lbl = Gtk.Label(label="100%")
+            self.bri_lbl.set_width_chars(4)
+            self.bri_lbl.get_style_context().add_class("slider-label")
+            bri_row.pack_start(bri_ic, False, False, 0)
+            bri_row.pack_start(self.bri_scale, True, True, 0)
+            bri_row.pack_end(self.bri_lbl, False, False, 0)
+            root.pack_start(bri_row, False, False, 0)
+
+        # --- Notifications (dunstctl history) ---
+        sep2 = Gtk.Box()
+        sep2.get_style_context().add_class("sep")
+        root.pack_start(sep2, False, False, 0)
+
+        nhdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        nlbl = Gtk.Label(label="NOTIFICATIONS")
+        nlbl.set_halign(Gtk.Align.START)
+        nlbl.get_style_context().add_class("section-label")
+        clear_btn = Gtk.Button(label="Effacer")
+        clear_btn.get_style_context().add_class("clear-btn")
+        clear_btn.connect("clicked", lambda _b: self._clear_notifs())
+        nhdr.pack_start(nlbl, True, True, 0)
+        nhdr.pack_end(clear_btn, False, False, 0)
+        root.pack_start(nhdr, False, False, 0)
+
+        self.notif_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_max_content_height(210)
+        scroll.set_propagate_natural_height(True)
+        scroll.add(self.notif_box)
+        root.pack_start(scroll, False, False, 0)
+
+        self.connect("key-press-event", self._on_key)
+        self.connect("focus-out-event", self._on_focus_out)
+        self.connect("destroy", self._on_destroy)
+
+        self._refresh_all()
+        self.show_all()
+        self._position_top_right()
+
+    def _position_top_right(self) -> None:
+        display = Gdk.Display.get_default()
+        if not display:
+            return
+        mon = display.get_primary_monitor() or display.get_monitor(0)
+        if not mon:
+            return
+        geo = mon.get_geometry()
+        w, _ = self.get_size()
+        if w < 300:
+            w = 340
+        self.move(geo.x + geo.width - w - 14, geo.y + 42)
+
+    def _refresh_all(self) -> None:
+        self.t_wifi.set_state(*get_wifi_state())
+        self.t_bt.set_state(*get_bt_state())
+        self.t_air.set_state(*get_airplane_state())
+        self.t_dnd.set_state(*get_dnd_state())
+        self.t_night.set_state(*get_night_state())
+        self.t_kb.set_state(*get_kb_state())
+
+        self._updating_sliders = True
+        vol, muted = get_volume()
+        self.vol_scale.set_value(vol)
+        self.vol_lbl.set_text("mute" if muted else f"{vol}%")
+        self.vol_btn.set_label("󰖁" if muted else "󰕾")
+
+        if self.bri_scale is not None:
+            bri = get_brightness()
+            if bri is not None:
+                self.bri_scale.set_value(bri)
+                self.bri_lbl.set_text(f"{bri}%")
+        self._updating_sliders = False
+
+        for child in self.notif_box.get_children():
+            self.notif_box.remove(child)
+        notifs = get_notifications()
+        if not notifs:
+            empty = Gtk.Label(label="Aucune notification récente")
+            empty.set_halign(Gtk.Align.START)
+            empty.get_style_context().add_class("muted")
+            self.notif_box.pack_start(empty, False, False, 2)
+        else:
+            for app, summary, body in notifs:
+                card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+                card.get_style_context().add_class("notif-card")
+                l_app = Gtk.Label(label=app)
+                l_app.set_halign(Gtk.Align.START)
+                l_app.get_style_context().add_class("notif-app")
+                l_sum = Gtk.Label(label=summary)
+                l_sum.set_halign(Gtk.Align.START)
+                l_sum.set_ellipsize(Pango.EllipsizeMode.END)
+                l_sum.get_style_context().add_class("notif-sum")
+                card.pack_start(l_app, False, False, 0)
+                card.pack_start(l_sum, False, False, 0)
+                if body:
+                    l_body = Gtk.Label(label=body)
+                    l_body.set_halign(Gtk.Align.START)
+                    l_body.set_ellipsize(Pango.EllipsizeMode.END)
+                    l_body.get_style_context().add_class("notif-body")
+                    card.pack_start(l_body, False, False, 0)
+                self.notif_box.pack_start(card, False, False, 0)
+        self.notif_box.show_all()
+
+    def _schedule_refresh(self, delay_ms: int = 300) -> None:
+        GLib.timeout_add(delay_ms, lambda: (self._refresh_all(), False)[1])
+
+    def _toggle_wifi(self) -> None:
+        on, _ = get_wifi_state()
+        run_bg(["nmcli", "radio", "wifi", "off" if on else "on"])
+        self._schedule_refresh(500)
+
+    def _toggle_bt(self) -> None:
+        on, _ = get_bt_state()
+        run_bg(["bluetoothctl", "power", "off" if on else "on"])
+        self._schedule_refresh(500)
+
+    def _toggle_airplane(self) -> None:
+        on, _ = get_airplane_state()
+        run_bg(["rfkill", "unblock" if on else "block", "all"])
+        self._schedule_refresh(500)
+
+    def _toggle_dnd(self) -> None:
+        run_bg(["dunstctl", "set-paused", "toggle"])
+        self._schedule_refresh(250)
+
+    def _toggle_night(self) -> None:
+        run_bg(["apeos", "night"])
+        self._schedule_refresh(350)
+
+    def _toggle_kb(self) -> None:
+        run_bg(["apeos", "kb"])
+        self._schedule_refresh(250)
+
+    def _toggle_mute(self) -> None:
+        run_bg(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"])
+        self._schedule_refresh(200)
+
+    def _on_vol_changed(self, scale) -> None:
+        if self._updating_sliders:
+            return
+        val = int(round(scale.get_value()))
+        self.vol_lbl.set_text(f"{val}%")
+        run_bg(["wpctl", "set-volume", "-l", "1.5", "@DEFAULT_AUDIO_SINK@", f"{val}%"])
+
+    def _on_bri_changed(self, scale) -> None:
+        if self._updating_sliders:
+            return
+        val = int(round(scale.get_value()))
+        if self.bri_lbl:
+            self.bri_lbl.set_text(f"{val}%")
+        run_bg(["brightnessctl", "set", f"{val}%"])
+
+    def _clear_notifs(self) -> None:
+        run_bg(["dunstctl", "history-clear"])
+        self._schedule_refresh(250)
+
+    def _launch_and_close(self, cmd: list[str]) -> None:
+        run_bg(cmd)
+        self.close()
+
+    def _on_key(self, _w, event) -> bool:
+        if event.keyval == Gdk.KEY_Escape:
+            self.close()
+            return True
+        return False
+
+    def _on_focus_out(self, _w, _event) -> bool:
+        GLib.timeout_add(120, self._close_if_unfocused)
+        return False
+
+    def _close_if_unfocused(self) -> bool:
+        if not self.is_active() and not self._closing:
+            self._closing = True
+            self.close()
+        return False
+
+    def _on_destroy(self, _w) -> None:
+        try:
+            os.remove(PID_FILE)
+        except OSError:
+            pass
+        Gtk.main_quit()
+
+
+def main() -> None:
+    with open(PID_FILE, "w", encoding="utf-8") as f:
+        f.write(str(os.getpid()))
+    signal.signal(signal.SIGTERM, lambda *_: Gtk.main_quit())
+    signal.signal(signal.SIGINT, lambda *_: Gtk.main_quit())
+    ControlCenter()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

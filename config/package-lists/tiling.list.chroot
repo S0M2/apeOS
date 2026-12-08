@@ -46,7 +46,6 @@ nsxiv
 pipewire
 pipewire-pulse
 wireplumber
-pulsemixer
 playerctl
 pkg-config
 libfaad-dev
@@ -70,7 +69,10 @@ gvfs-backends
 gvfs-fuse
 bluez
 blueman
+rfkill
 brightnessctl
+python3-gi
+gir1.2-gtk-3.0
 ntfs-3g
 exfatprogs
 dosfstools

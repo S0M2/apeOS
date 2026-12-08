@@ -34,12 +34,16 @@ jobs:
             exit 1
           fi
 
-  go-test-and-build:
-    name: Go apeos (vet, test, fuzz, cross-compile)
+  go-apps:
+    name: Go ${{ matrix.app }} (vet, test, cross-compile)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [apeos, apeplan, apefeed, apepass, apeaudio, apenet, apebt, apepod, apemon]
     defaults:
       run:
-        working-directory: config/includes.chroot/usr/local/src/apeos
+        working-directory: config/includes.chroot/usr/local/src/${{ matrix.app }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -47,7 +51,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: config/includes.chroot/usr/local/src/apeos/go.mod
+          go-version-file: config/includes.chroot/usr/local/src/${{ matrix.app }}/go.mod
 
       - name: Go vet & tests unitaires (-race)
         run: |
@@ -55,43 +59,27 @@ jobs:
           go test -race -v ./...
 
       - name: Fuzzing rapide (smoke test)
+        if: matrix.app == 'apeos' || matrix.app == 'apeplan' || matrix.app == 'apefeed'
         run: |
-          go test -fuzz=FuzzFormatClipPreview -fuzztime=3s .
-          go test -fuzz=FuzzSanitizeTodoText -fuzztime=3s .
+          case "${{ matrix.app }}" in
+            apeos)
+              go test -fuzz=FuzzFormatClipPreview -fuzztime=3s .
+              go test -fuzz=FuzzSanitizeTodoText -fuzztime=3s .
+              ;;
+            apeplan)
+              go test -fuzz=FuzzParseICS -fuzztime=3s .
+              go test -fuzz=FuzzParseQuickCapture -fuzztime=3s .
+              ;;
+            apefeed)
+              go test -fuzz=FuzzParseFeedXML -fuzztime=3s .
+              ;;
+          esac
 
       - name: Cross-compilation ARM64 & AMD64
         run: |
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o /tmp/apeos-arm64 .
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o /tmp/apeos-amd64 .
-          ls -lh /tmp/apeos-arm64 /tmp/apeos-amd64
-
-  go-apeplan:
-    name: Go apeplan (vet, test, fuzz, cross-compile)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: config/includes.chroot/usr/local/src/apeplan
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: config/includes.chroot/usr/local/src/apeplan/go.mod
-
-      - name: Go vet, tests (-race) & fuzz smoke test
-        run: |
-          go vet ./...
-          go test -race -v ./...
-          go test -fuzz=FuzzParseICS -fuzztime=3s .
-          go test -fuzz=FuzzParseQuickCapture -fuzztime=3s .
-
-      - name: Cross-compilation ARM64 & AMD64
-        run: |
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o /tmp/apeplan-arm64 .
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o /tmp/apeplan-amd64 .
-          ls -lh /tmp/apeplan-arm64 /tmp/apeplan-amd64
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o "/tmp/${{ matrix.app }}-arm64" .
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o "/tmp/${{ matrix.app }}-amd64" .
+          ls -lh "/tmp/${{ matrix.app }}-arm64" "/tmp/${{ matrix.app }}-amd64"
 
   shell-and-config:
     name: Validation scripts, hooks & JSON

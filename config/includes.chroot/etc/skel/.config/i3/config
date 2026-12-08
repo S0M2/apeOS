@@ -122,6 +122,7 @@ mode "resize" {
 bindsym $mod+r mode "resize"
 
 # Fenêtres flottantes propres (utilitaires & boîtes de dialogue)
+for_window [class="apeos-cc"] floating enable, border none, sticky enable
 for_window [class="(?i)calamares|blueman-manager|arandr|lxappearance|pavucontrol|nm-connection-editor"] floating enable, move position center
 for_window [window_role="pop-up|bubble|dialog|task_dialog|Preferences"] floating enable
 

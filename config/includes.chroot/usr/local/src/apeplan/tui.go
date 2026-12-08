@@ -111,6 +111,12 @@ func newTUIModel(db *DB, cfg AppConfig) tuiModel {
 	sp.Spinner = spinner.Dot
 	sp.Style = sAccent
 
+	enabledFeeds := 0
+	for _, f := range db.ListFeeds() {
+		if f.Enabled {
+			enabledFeeds++
+		}
+	}
 	return tuiModel{
 		db:          db,
 		cfg:         cfg,
@@ -121,6 +127,7 @@ func newTUIModel(db *DB, cfg AppConfig) tuiModel {
 		selDate:     today,
 		todoRight:   true,
 		hideDone:    cfg.HideDone,
+		syncing:     enabledFeeds,
 		spin:        sp,
 		lastDataVer: db.DataVersion(),
 		status:      "? aide",
@@ -131,7 +138,6 @@ func (m tuiModel) Init() tea.Cmd {
 	cmds := []tea.Cmd{tickCmd(), m.spin.Tick}
 	for _, f := range m.db.ListFeeds() {
 		if f.Enabled {
-			m.syncing++
 			cmds = append(cmds, syncFeedCmd(f))
 		}
 	}

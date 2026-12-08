@@ -28,7 +28,9 @@ if command -v zoxide >/dev/null 2>&1; then
     eval "$(zoxide init zsh)"
 fi
 
-# Wrapper Yazi : se place automatiquement dans le dossier sélectionné en quittant Yazi
+# --- Fonctions rapides ---
+
+# Yazi : se place automatiquement dans le dossier sélectionné en quittant
 function y() {
     local tmp="$(mktemp -t "yazi-cwd.XXXXXX")" cwd
     yazi "$@" --cwd-file="$tmp"
@@ -38,44 +40,59 @@ function y() {
     rm -f -- "$tmp"
 }
 
-# Alias utiles
+# Tâche rapide : td 12/12 "rendre TP #ecole !1"  |  td "acheter câble"  |  td (ouvre apeplan)
+function td() {
+    if [ $# -eq 0 ]; then
+        apeplan
+    else
+        apeplan add "todo: $*"
+    fi
+}
+
+# Événement rapide : ev 12/12 14h "dentiste"  |  ev demain 10h "réunion"
+function ev() {
+    if [ $# -eq 0 ]; then
+        apeplan
+    else
+        apeplan add "$*"
+    fi
+}
+
+# Créer un dossier et y entrer directement
+function mkcd() {
+    mkdir -p "$1" && cd "$1"
+}
+
+# --- Suite native ApeOS ---
+alias calendrier='apeplan'
+alias rss='apefeed'
+alias pass='apepass'
+alias audio='apeaudio'
+alias net='apenet'
+alias bt='apebt'
+alias pod='apepod'
+alias mon='apemon'
+
+# --- Outils & raccourcis CLI ---
 alias ll='ls -lah --color=auto'
 alias ls='ls --color=auto'
 alias grep='grep --color=auto'
 alias bat='batcat'
 alias fd='fdfind'
-alias myip='ip -br -c addr'
-alias ports='ss -tulanp'
-alias serve='python3 -m http.server 8000'
-alias kb-fr='setxkbmap fr'
-alias kb-us='setxkbmap us'
-alias settarget='apeos target set'
-alias cleartarget='apeos target clear'
-alias timer='apeos timer'
-alias chrono='apeos timer'
-alias todo='apeplan'
-alias taches='apeplan'
-alias dooit='apeplan'
-alias calendrier='apeplan'
-alias agenda='apeplan'
-alias plan='apeplan'
-alias musique='kew'
-alias music='kew'
-alias note='clin'
-alias notes='clin'
-alias shark='termshark'
-alias mail='aerc'
-alias mdp='pass'
 alias lg='lazygit'
-alias maj='apeos update'
+alias note='clin'
+alias musique='kew'
+alias mail='aerc'
+alias shark='termshark'
+alias ippub='curl -fsS --max-time 4 https://ifconfig.me && echo'
+alias serve='python3 -m http.server 8000'
 alias fetch='fastfetch'
-alias neofetch='fastfetch'
+alias maj='apeos update'
 alias night='apeos night'
 alias clip='apeos clip'
-alias apeclip='apeos clip'
-alias apeos-ws='apeos ws'
-alias apeos-zoom='apeos zoom'
-alias apeos-info='apeos info'
+alias timer='apeos timer'
+alias settarget='apeos target set'
+alias cleartarget='apeos target clear'
 
 # Charger la configuration Powerlevel10k "Dusk Gibbon"
 [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh

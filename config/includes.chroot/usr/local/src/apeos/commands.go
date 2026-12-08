@@ -813,7 +813,8 @@ func cmdCyberMenu() {
 func cmdCheatsheet() {
 	sheet := strings.Join([]string{
 		"Super + A              →  Centre de Contrôle ApeOS (Dashboard, Bureaux, Timer, Clip)",
-		"Super + Shift + T      →  Tâches & Projets (apeos todo)",
+		"Super + Shift + T      →  Agenda & Tâches (apeplan — alias : calendrier, todo)",
+		"Super + Shift + A      →  Capture rapide d'événement / tâche (Rofi → apeplan)",
 		"Super + Enter          →  Ouvrir Kitty (Zsh + Powerlevel10k)",
 		"Super + Shift + Enter  →  Terminal Scratchpad flottant (à la demande)",
 		"Super + E              →  Ouvrir Yazi (fichiers dans Kitty)",
@@ -825,10 +826,10 @@ func cmdCheatsheet() {
 		"Print / Super+Shift+S  →  Capture d'écran (Flameshot)",
 		"Super + B              →  Firefox (Dusk Gibbon Startpage + uBlock + FoxyProxy)",
 		"Super + 1..6           →  Changer de workspace (personnalisables via 'apeos ws')",
-		"Super + H / Super + V  →  Split horizontal / vertical",
-		"Outils TUI             →  apeos • todo • y • clin • calcurse • kew • aerc • pass • glow • lazygit • termshark",
+		"Suite ApeOS (alias)    →  calendrier • rss • pass • audio • net • bt • pod • mon",
+		"Autres TUI             →  apeos • y • clin • kew • aerc • glow • lazygit • termshark",
 	}, "\n")
-	_, _ = runRofi("Raccourcis", sheet, "window { width: 58%; } listview { lines: 15; }")
+	_, _ = runRofi("Raccourcis", sheet, "window { width: 60%; } listview { lines: 16; }")
 }
 
 func cmdInfo() {
