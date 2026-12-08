@@ -1,0 +1,4 @@
+# ApeOS — Swap compressé en RAM (zRAM zstd)
+ALGO=zstd
+PERCENT=50
+PRIORITY=100

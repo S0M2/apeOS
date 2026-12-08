@@ -1,0 +1,43 @@
+# Réseau, Scan & Sniffing
+nmap
+masscan
+tcpdump
+tshark
+termshark
+wireshark
+netcat-openbsd
+socat
+mtr-tiny
+dnsutils
+whois
+arp-scan
+ethtool
+proxychains4
+openvpn
+wireguard-tools
+tor
+macchanger
+
+# Audit Web & Services
+nikto
+ffuf
+sqlmap
+httpie
+
+# Audit d'authentification & Crypto
+hydra
+john
+aircrack-ng
+openssl
+hashdeep
+
+# Analyse binaire, Reverse & Forensics
+gdb
+strace
+binwalk
+foremost
+sleuthkit
+libimage-exiftool-perl
+xxd
+hexedit
+python3-scapy

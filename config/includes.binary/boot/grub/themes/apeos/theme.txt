@@ -1,0 +1,108 @@
+# GRUB2 Theme Configuration: ApeOS 2.0 ("Dusk Gibbon" Retro Pixel Responsive)
+# Fonctionne proprement en 800x600, 1280x800 ET 1920x1080 sans aucun chevauchement
+
+title-text: ""
+title-font: "Jersey 10 Regular 36"
+title-color: "#be7ef2"
+desktop-image: "background.png"
+desktop-image-scale-method: "crop"
+desktop-image-h-align: "center"
+desktop-image-v-align: "center"
+desktop-color: "#131016"
+terminal-font: "Jersey 10 Regular 24"
+terminal-box: "terminal_box_*.png"
+terminal-border: "24"
+terminal-left: "10%"
+terminal-top: "10%"
+terminal-width: "80%"
+terminal-height: "78%"
+
+# Logo officiel ApeOS centré en haut (responsive)
++ image {
+  id = "apeos_logo"
+  left = 50%-48
+  top = 4%
+  width = 96
+  height = 96
+  file = "logo.png"
+}
+
++ label {
+  id = "header_title"
+  left = 10%
+  top = 18%
+  width = 80%
+  text = "APEOS 2.0  //  SELECT BOOT"
+  font = "Jersey 10 Regular 36"
+  color = "#be7ef2"
+  align = "center"
+}
+
++ image {
+  id = "header_divider"
+  left = 10%
+  top = 25%
+  width = 80%
+  height = 12
+  file = "header_divider.png"
+}
+
++ boot_menu {
+  id = "main_boot_menu"
+  left = 10%
+  top = 29%
+  width = 80%
+  height = 48%
+  item_font = "Jersey 10 Regular 24"
+  selected_item_font = "Jersey 10 Regular 24"
+  item_color = "#f3ece7"
+  selected_item_color = "#ff7a3d"
+  item_height = 40
+  item_padding = 18
+  item_spacing = 10
+  item_icon_space = 14
+  icon_width = 28
+  icon_height = 28
+  menu_pixmap_style = "menu_box_*.png"
+  selected_item_pixmap_style = "select_*.png"
+  item_pixmap_style = "item_spacer_*.png"
+  scrollbar = true
+  scrollbar_frame = "scrollbar_frame_*.png"
+  scrollbar_thumb = "scrollbar_thumb_*.png"
+  scrollbar_slice = "center"
+  scrollbar_width = 14
+  scrollbar_thumb_overlay = true
+  scrollbar_left_pad = 10
+  scrollbar_right_pad = 14
+  scrollbar_top_pad = 14
+  scrollbar_bottom_pad = 14
+}
+
++ progress_bar {
+  id = "__timeout__"
+  left = 15%
+  top = 82%
+  width = 70%
+  height = 22
+  show_text = true
+  text = "AUTO-BOOT  %ds"
+  font = "Jersey 10 Regular 18"
+  fg_color = "#ff7a3d"
+  bg_color = "#1d1822"
+  border_color = "#2f2738"
+  text_color = "#f3ece7"
+  bar_style = "progress_track_*.png"
+  highlight_style = "progress_fill_*.png"
+  highlight_overlay = true
+}
+
++ label {
+  id = "arcade_footer_hints"
+  left = 5%
+  top = 91%
+  width = 90%
+  text = "[UP/DOWN] MOVE   [ENTER] START   [E] EDIT   [C] CONSOLE"
+  font = "Jersey 10 Regular 18"
+  color = "#f5a97f"
+  align = "center"
+}

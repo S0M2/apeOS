@@ -1,0 +1,90 @@
+name: CI — Sécurité, Tests & Validation
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  secrets-and-hygiene:
+    name: Détection de secrets & hygiène du dépôt
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan Gitleaks (anti-secrets & clés API)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Vérifier l'absence de fichiers interdits
+        run: |
+          BAD=$(git ls-files | grep -E '(\.DS_Store|\.iso$|\.pem$|\.key$|\.ovpn$|\.kdbx$)' || true)
+          if [ -n "$BAD" ]; then
+            echo "ERREUR : fichiers interdits détectés dans git :"
+            echo "$BAD"
+            exit 1
+          fi
+
+  go-test-and-build:
+    name: Go apeos (vet, test, fuzz, cross-compile)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: config/includes.chroot/usr/local/src/apeos
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+
+      - name: Go vet & tests unitaires (-race)
+        run: |
+          go vet ./...
+          go test -race -v ./...
+
+      - name: Fuzzing rapide (smoke test)
+        run: |
+          go test -fuzz=FuzzFormatClipPreview -fuzztime=3s .
+          go test -fuzz=FuzzSanitizeTodoText -fuzztime=3s .
+
+      - name: Cross-compilation ARM64 & AMD64
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o /tmp/apeos-arm64 .
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o /tmp/apeos-amd64 .
+          ls -lh /tmp/apeos-arm64 /tmp/apeos-amd64
+
+  shell-and-config:
+    name: Validation scripts, hooks & JSON
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Syntaxe shell (hooks & scripts)
+        run: |
+          for f in config/hooks/*/*.chroot config/hooks/*/*.binary; do
+            echo "Checking $f"
+            sh -n "$f"
+          done
+          for f in scripts/*.sh; do
+            echo "Checking $f"
+            bash -n "$f"
+          done
+
+      - name: Validation JSON
+        run: |
+          for f in $(find config -name '*.json'); do
+            echo "Validating $f"
+            jq empty "$f"
+          done

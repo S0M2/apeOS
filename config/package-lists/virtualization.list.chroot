@@ -1,0 +1,12 @@
+# Virtualisation QEMU / KVM + Interface graphique virt-manager
+qemu-system-x86
+qemu-system-arm
+qemu-utils
+libvirt-daemon-system
+libvirt-clients
+virt-manager
+bridge-utils
+dnsmasq-base
+qemu-efi-aarch64
+ovmf
+swtpm

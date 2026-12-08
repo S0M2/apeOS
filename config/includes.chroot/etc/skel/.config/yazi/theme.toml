@@ -1,0 +1,39 @@
+# ApeOS — Yazi Theme ("Dusk Gibbon")
+[mgr]
+cwd = { fg = "#be7ef2", bold = true }
+hovered = { fg = "#131016", bg = "#ff7a3d", bold = true }
+preview_hovered = { underline = true }
+find_keyword = { fg = "#f5a97f", bold = true, italic = true, underline = true }
+find_position = { fg = "#be7ef2", bg = "reset", bold = true, italic = true }
+marker_copied = { fg = "#7bc496", bg = "#7bc496" }
+marker_cut = { fg = "#f25f5c", bg = "#f25f5c" }
+marker_marked = { fg = "#be7ef2", bg = "#be7ef2" }
+marker_selected = { fg = "#f5a97f", bg = "#f5a97f" }
+border_symbol = "│"
+border_style = { fg = "#2f2738" }
+
+[tabs]
+active = { fg = "#131016", bg = "#ff7a3d", bold = true }
+inactive = { fg = "#9e919b", bg = "#1d1822" }
+
+[status]
+separator_open = ""
+separator_close = ""
+separator_style = { fg = "#1d1822", bg = "#1d1822" }
+mode_normal = { fg = "#131016", bg = "#ff7a3d", bold = true }
+mode_select = { fg = "#131016", bg = "#be7ef2", bold = true }
+mode_unset = { fg = "#131016", bg = "#f25f5c", bold = true }
+progress_label = { fg = "#f3ece7", bold = true }
+progress_normal = { fg = "#7bc496", bg = "#1d1822" }
+progress_error = { fg = "#f25f5c", bg = "#1d1822" }
+permissions_t = { fg = "#7bc496" }
+permissions_r = { fg = "#f5a97f" }
+permissions_w = { fg = "#f25f5c" }
+permissions_x = { fg = "#be7ef2" }
+permissions_s = { fg = "#9e919b" }
+
+[input]
+border = { fg = "#be7ef2" }
+title = { fg = "#be7ef2", bold = true }
+value = { fg = "#f3ece7" }
+selected = { reversed = true }

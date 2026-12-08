@@ -1,0 +1,31 @@
+---
+componentName: apeos
+
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 960px,620px
+windowPlacement: center
+
+strings:
+    productName:         "ApeOS"
+    shortProductName:    "ApeOS"
+    version:             "2.0 (Dusk Gibbon)"
+    shortVersion:        "2.0"
+    versionedName:       "ApeOS 2.0 (Dusk Gibbon)"
+    shortVersionedName:  "ApeOS 2.0"
+    bootloaderEntryName: "ApeOS"
+
+images:
+    productLogo:         "logo.png"
+    productIcon:         "logo.png"
+    productWelcome:      "welcome.png"
+
+slideshow:               "show.qml"
+slideshowAPI:            2
+
+style:
+    SidebarBackground:        "#131016"
+    SidebarText:              "#9e919b"
+    SidebarTextCurrent:       "#f3ece7"
+    SidebarBackgroundCurrent: "#ff7a3d"

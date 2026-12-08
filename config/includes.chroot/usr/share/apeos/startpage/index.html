@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ApeOS 2.0 — Dusk Gibbon</title>
+<style>
+  :root {
+    --bg0: #131016;
+    --bg1: #1d1822;
+    --bg2: #2f2738;
+    --fg0: #f3ece7;
+    --fg1: #9e919b;
+    --accent: #ff7a3d;
+    --identity: #be7ef2;
+    --peach: #f5a97f;
+    --sage: #7bc496;
+    --danger: #f25f5c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    min-height: 100vh;
+    background:
+      radial-gradient(ellipse 70% 45% at 50% 0%, rgba(190, 126, 242, 0.13), transparent 65%),
+      radial-gradient(ellipse 60% 40% at 85% 95%, rgba(255, 122, 61, 0.09), transparent 65%),
+      var(--bg0);
+    color: var(--fg0);
+    font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", ui-monospace, monospace;
+    padding: 28px 20px 44px;
+  }
+  .wrap {
+    width: 100%;
+    max-width: 980px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--bg2);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .brand img {
+    width: 48px;
+    height: 48px;
+    object-fit: contain;
+    filter: drop-shadow(0 4px 14px rgba(190, 126, 242, 0.25));
+  }
+  .brand-title {
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+  }
+  .brand-sub {
+    font-size: 0.76rem;
+    color: var(--fg1);
+    margin-top: 2px;
+  }
+  nav.tabs {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .tab-btn {
+    background: var(--bg1);
+    color: var(--fg1);
+    border: 1px solid var(--bg2);
+    border-radius: 8px;
+    padding: 7px 13px;
+    font: inherit;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: all 0.12s ease;
+  }
+  .tab-btn:hover { color: var(--fg0); border-color: var(--identity); }
+  .tab-btn.active {
+    background: var(--accent);
+    color: var(--bg0);
+    border-color: var(--accent);
+    font-weight: 700;
+  }
+  .clock-box { text-align: right; }
+  .clock {
+    font-size: 1.7rem;
+    font-weight: 700;
+    color: var(--accent);
+    line-height: 1;
+  }
+  .date {
+    font-size: 0.74rem;
+    color: var(--fg1);
+    margin-top: 4px;
+    text-transform: capitalize;
+  }
+
+  .panel { display: none; flex-direction: column; gap: 18px; }
+  .panel.active { display: flex; }
+
+  /* Search */
+  .search-card {
+    background: rgba(29, 24, 34, 0.88);
+    border: 1px solid var(--bg2);
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: border-color 0.15s ease;
+  }
+  .search-card:focus-within { border-color: var(--accent); }
+  .search-row { display: flex; align-items: center; gap: 10px; }
+  .search-prompt { color: var(--identity); font-weight: 700; font-size: 1.05rem; user-select: none; }
+  input[type="text"] {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--fg0);
+    font: inherit;
+    font-size: 0.96rem;
+  }
+  input[type="text"]::placeholder { color: var(--fg1); opacity: 0.75; }
+  .engines { display: flex; flex-wrap: wrap; gap: 6px; }
+  .engine-btn {
+    background: var(--bg0);
+    color: var(--fg1);
+    border: 1px solid var(--bg2);
+    border-radius: 6px;
+    padding: 4px 9px;
+    font: inherit;
+    font-size: 0.74rem;
+    cursor: pointer;
+    transition: all 0.12s ease;
+  }
+  .engine-btn:hover { color: var(--fg0); border-color: var(--identity); }
+  .engine-btn.active {
+    background: var(--accent);
+    color: var(--bg0);
+    border-color: var(--accent);
+    font-weight: 700;
+  }
+
+  /* Grid & Cards */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+    gap: 14px;
+  }
+  .card {
+    background: rgba(29, 24, 34, 0.80);
+    border: 1px solid var(--bg2);
+    border-radius: 12px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--identity);
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--bg2);
+  }
+  .card-head button {
+    background: transparent;
+    border: none;
+    color: var(--fg1);
+    font: inherit;
+    font-size: 0.95rem;
+    cursor: pointer;
+    padding: 0 4px;
+  }
+  .card-head button:hover { color: var(--accent); }
+  .card p, .card li {
+    font-size: 0.83rem;
+    line-height: 1.55;
+    color: var(--fg0);
+  }
+  .muted { color: var(--fg1) !important; }
+  .links { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+  .links li { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .links a {
+    color: var(--fg0);
+    text-decoration: none;
+    font-size: 0.86rem;
+    padding: 3px 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .links a:hover { color: var(--peach); }
+  .links .rm {
+    background: transparent;
+    border: none;
+    color: var(--fg1);
+    opacity: 0;
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.82rem;
+    padding: 0 4px;
+  }
+  .links li:hover .rm { opacity: 0.85; }
+  .links .rm:hover { color: var(--danger); opacity: 1; }
+
+  /* Steps & Tutorial */
+  .step-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+  .step-list li {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .step-num {
+    min-width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: var(--bg2);
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 0.78rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 1px;
+  }
+  kbd {
+    background: var(--bg0);
+    border: 1px solid var(--bg2);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    padding: 1px 6px;
+    font: inherit;
+    font-size: 0.78rem;
+    color: var(--peach);
+    white-space: nowrap;
+  }
+  code.cmd {
+    background: var(--bg0);
+    border: 1px solid var(--bg2);
+    border-radius: 6px;
+    padding: 2px 7px;
+    font-size: 0.8rem;
+    color: var(--sage);
+    cursor: pointer;
+    transition: border-color 0.12s ease;
+  }
+  code.cmd:hover { border-color: var(--accent); }
+  .cmd-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 0;
+    border-bottom: 1px dashed rgba(47, 39, 56, 0.7);
+    font-size: 0.82rem;
+  }
+  .cmd-row:last-child { border-bottom: none; }
+  .cmd-desc { color: var(--fg1); text-align: right; font-size: 0.78rem; }
+
+  /* Shortcuts table */
+  .ks-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.83rem;
+  }
+  .ks-table th {
+    text-align: left;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--identity);
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--bg2);
+  }
+  .ks-table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid rgba(47, 39, 56, 0.6);
+    vertical-align: middle;
+  }
+  .ks-cat {
+    font-size: 0.72rem;
+    color: var(--sage);
+    background: rgba(123, 196, 150, 0.1);
+    border: 1px solid rgba(123, 196, 150, 0.25);
+    border-radius: 999px;
+    padding: 2px 8px;
+    white-space: nowrap;
+  }
+
+  /* Notes */
+  .notes-card {
+    background: rgba(29, 24, 34, 0.76);
+    border: 1px solid var(--bg2);
+    border-radius: 12px;
+    padding: 12px 16px;
+  }
+  .notes-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.74rem;
+    color: var(--fg1);
+    margin-bottom: 8px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  #notes {
+    width: 100%;
+    min-height: 68px;
+    resize: vertical;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--fg0);
+    font: inherit;
+    font-size: 0.84rem;
+    line-height: 1.5;
+  }
+  #notes::placeholder { color: var(--fg1); opacity: 0.6; }
+
+  footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 0.72rem;
+    color: var(--fg1);
+    opacity: 0.85;
+    padding-top: 8px;
+  }
+  footer button {
+    background: transparent;
+    border: none;
+    color: var(--fg1);
+    font: inherit;
+    font-size: 0.72rem;
+    cursor: pointer;
+    text-decoration: underline;
+  }
+  footer button:hover { color: var(--accent); }
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: var(--bg1);
+    border: 1px solid var(--sage);
+    color: var(--sage);
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <div class="brand">
+      <img src="file:///usr/share/backgrounds/apeos/logo.png" alt="ApeOS" onerror="this.style.display='none'">
+      <div>
+        <div class="brand-title">APEOS 2.0</div>
+        <div class="brand-sub">Dusk Gibbon • Debian 13 Trixie</div>
+      </div>
+    </div>
+
+    <nav class="tabs" id="tabs">
+      <button type="button" class="tab-btn active" data-tab="home">Accueil</button>
+      <button type="button" class="tab-btn" data-tab="tuto">Tuto & Guide</button>
+      <button type="button" class="tab-btn" data-tab="keys">Raccourcis</button>
+      <button type="button" class="tab-btn" data-tab="tools">Outils & CLI</button>
+    </nav>
+
+    <div class="clock-box">
+      <div class="clock" id="clock">--:--</div>
+      <div class="date" id="date"></div>
+    </div>
+  </header>
+
+  <!-- ONGLET 1 : ACCUEIL -->
+  <section class="panel active" id="panel-home">
+    <form class="search-card" id="searchForm">
+      <div class="search-row">
+        <span class="search-prompt">❯</span>
+        <input id="q" type="text" autocomplete="off" autofocus placeholder="Rechercher ou préfixer (!gh, !cve, !deb, !aw, !edb)…">
+      </div>
+      <div class="engines" id="engines"></div>
+    </form>
+
+    <section class="grid" id="grid"></section>
+
+    <section class="notes-card">
+      <div class="notes-head">
+        <span>Bloc-notes rapide (local)</span>
+        <span id="savedMsg"></span>
+      </div>
+      <textarea id="notes" placeholder="IP cible, note rapide, URL, commande… sauvegardé automatiquement en local."></textarea>
+    </section>
+  </section>
+
+  <!-- ONGLET 2 : TUTO & GUIDE -->
+  <section class="panel" id="panel-tuto">
+    <div class="grid-2">
+      <article class="card">
+        <div class="card-head"><span>1. Comprendre le Tiling (i3)</span></div>
+        <ul class="step-list">
+          <li><span class="step-num">1</span><div>La touche <kbd>Super</kbd> correspond à <strong>Cmd</strong> (Mac) ou <strong>Win</strong> (PC). Toutes les fenêtres se rangent automatiquement sans se chevaucher.</div></li>
+          <li><span class="step-num">2</span><div>Ouvre un terminal avec <kbd>Super</kbd>+<kbd>Enter</kbd>. Ouvre-en un second : l'écran se coupe en deux automatiquement.</div></li>
+          <li><span class="step-num">3</span><div>Choisis le sens du prochain découpage : <kbd>Super</kbd>+<kbd>H</kbd> (horizontal) ou <kbd>Super</kbd>+<kbd>V</kbd> (vertical).</div></li>
+          <li><span class="step-num">4</span><div>Déplace le focus avec <kbd>Super</kbd> + flèches, déplace une fenêtre avec <kbd>Super</kbd>+<kbd>Shift</kbd> + flèches, ferme avec <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd>.</div></li>
+          <li><span class="step-num">5</span><div>Bascule entre les 6 bureaux avec <kbd>Super</kbd>+<kbd>1</kbd>…<kbd>6</kbd> et passe une fenêtre en plein écran avec <kbd>Super</kbd>+<kbd>F</kbd>.</div></li>
+        </ul>
+      </article>
+
+      <article class="card">
+        <div class="card-head"><span>2. Les 5 réflexes ApeOS</span></div>
+        <ul class="step-list">
+          <li><span class="step-num">A</span><div><kbd>Super</kbd>+<kbd>A</kbd> ouvre le <strong>Centre de Contrôle</strong> : IP/VPN, cible, bureaux personnalisables, chrono, presse-papiers et réglages DPI/clavier.</div></li>
+          <li><span class="step-num">D</span><div><kbd>Super</kbd>+<kbd>D</kbd> ouvre le lanceur <strong>Rofi</strong> pour lancer n'importe quelle application graphique (VSRustium, Wireshark, Virt-Manager, Calamares…).</div></li>
+          <li><span class="step-num">E</span><div><kbd>Super</kbd>+<kbd>E</kbd> ouvre <strong>Yazi</strong> (explorateur de fichiers rapide au clavier). Dans Zsh, tape <code class="cmd">y</code> pour rester dans le dossier visité en quittant.</div></li>
+          <li><span class="step-num">T</span><div><kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> ouvre <strong>ApeOS Todo</strong> : projets à gauche, tâches à droite, priorités <kbd>u</kbd>, échéances <kbd>s</kbd>, filtre <kbd>/</kbd>.</div></li>
+          <li><span class="step-num">V</span><div><kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> ouvre l'historique du <strong>presse-papiers</strong> (les clés privées, JWT et tokens sont automatiquement ignorés).</div></li>
+        </ul>
+      </article>
+
+      <article class="card">
+        <div class="card-head"><span>3. Personnaliser son confort</span></div>
+        <ul class="step-list">
+          <li><span class="step-num">•</span><div><strong>Écrans externes :</strong> configure tes écrans avec <code class="cmd">arandr</code> puis sauvegarde le profil avec <code class="cmd">autorandr --save bureau</code>.</div></li>
+          <li><span class="step-num">•</span><div><strong>Taille du texte (DPI) :</strong> exécute <code class="cmd">apeos zoom 100</code>, <code class="cmd">120</code> ou <code class="cmd">144</code> (écrans 4K/Retina).</div></li>
+          <li><span class="step-num">•</span><div><strong>Mode nuit & clavier :</strong> <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> active/coupe le filtre 3800K ; <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> bascule FR ↔ US.</div></li>
+          <li><span class="step-num">•</span><div><strong>Terminal rapide :</strong> <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> affiche ou masque un terminal flottant (lancé à la demande, 0 Mo au boot).</div></li>
+        </ul>
+      </article>
+
+      <article class="card">
+        <div class="card-head"><span>4. Installer ApeOS sur SSD</span></div>
+        <ul class="step-list">
+          <li><span class="step-num">1</span><div>En session Live, l'utilisateur par défaut est <code class="cmd">liveGibbon</code> (mot de passe : <code class="cmd">live</code>).</div></li>
+          <li><span class="step-num">2</span><div>Appuie sur <kbd>Super</kbd>+<kbd>D</kbd> et lance <strong>Installer ApeOS</strong> (Calamares). L'installation fonctionne 100 % hors-ligne.</div></li>
+          <li><span class="step-num">3</span><div>À la fin, Calamares supprime automatiquement <code class="cmd">liveGibbon</code>, l'autologin et les droits sudo sans mot de passe, puis configure ton compte (Zsh, groupes <code class="cmd">wireshark</code>, <code class="cmd">kvm</code>, <code class="cmd">libvirt</code>) et le thème GRUB.</div></li>
+        </ul>
+      </article>
+    </div>
+  </section>
+
+  <!-- ONGLET 3 : RACCOURCIS -->
+  <section class="panel" id="panel-keys">
+    <div class="search-card">
+      <div class="search-row">
+        <span class="search-prompt">⌕</span>
+        <input id="ksFilter" type="text" autocomplete="off" placeholder="Filtrer les raccourcis (ex: kitty, clip, todo, split, nvim, yazi)…">
+      </div>
+    </div>
+    <div class="card">
+      <table class="ks-table">
+        <thead>
+          <tr><th>Catégorie</th><th>Raccourci</th><th>Action</th></tr>
+        </thead>
+        <tbody id="ksBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ONGLET 4 : OUTILS & CLI -->
+  <section class="panel" id="panel-tools">
+    <div class="grid-2">
+      <article class="card">
+        <div class="card-head"><span>CLI ApeOS (cliquer pour copier)</span></div>
+        <div class="cmd-row"><code class="cmd">apeos</code><span class="cmd-desc">Centre de contrôle TUI</span></div>
+        <div class="cmd-row"><code class="cmd">apeos todo</code><span class="cmd-desc">Projets & tâches TUI (alias: todo)</span></div>
+        <div class="cmd-row"><code class="cmd">apeos todo add "Ma tâche"</code><span class="cmd-desc">Ajouter une tâche en CLI</span></div>
+        <div class="cmd-row"><code class="cmd">apeos target set 10.10.10.5</code><span class="cmd-desc">Afficher une cible dans Polybar</span></div>
+        <div class="cmd-row"><code class="cmd">apeos timer 25</code><span class="cmd-desc">Lancer un Pomodoro 25 min</span></div>
+        <div class="cmd-row"><code class="cmd">apeos zoom 120</code><span class="cmd-desc">Changer le DPI global (96/100/120/144)</span></div>
+        <div class="cmd-row"><code class="cmd">apeos night</code><span class="cmd-desc">Activer / couper le mode nuit 3800K</span></div>
+        <div class="cmd-row"><code class="cmd">apeos update</code><span class="cmd-desc">Mise à jour apt + santé système</span></div>
+        <div class="cmd-row"><code class="cmd">apeos doctor</code><span class="cmd-desc">Diagnostic complet système/logs</span></div>
+      </article>
+
+      <article class="card">
+        <div class="card-head"><span>Quotidien & Développement</span></div>
+        <div class="cmd-row"><code class="cmd">y</code><span class="cmd-desc">Yazi (fichiers + cd auto en sortie)</span></div>
+        <div class="cmd-row"><code class="cmd">vsrustium</code><span class="cmd-desc">IDE VS Code en Rust (alias: code)</span></div>
+        <div class="cmd-row"><code class="cmd">nvim</code><span class="cmd-desc">Neovim Dusk Gibbon (Space = leader)</span></div>
+        <div class="cmd-row"><code class="cmd">lazygit</code><span class="cmd-desc">Interface Git TUI complète</span></div>
+        <div class="cmd-row"><code class="cmd">clin</code><span class="cmd-desc">Notes Markdown TUI (compatible Obsidian)</span></div>
+        <div class="cmd-row"><code class="cmd">btop</code><span class="cmd-desc">Moniteur CPU / RAM / Disque / Réseau</span></div>
+        <div class="cmd-row"><code class="cmd">kew</code><span class="cmd-desc">Lecteur musique TUI</span></div>
+        <div class="cmd-row"><code class="cmd">calcurse / aerc / pass</code><span class="cmd-desc">Agenda, Emails, Mots de passe GPG</span></div>
+      </article>
+
+      <article class="card">
+        <div class="card-head"><span>CyberSec & Réseau</span></div>
+        <div class="cmd-row"><code class="cmd">nmap -sC -sV -oN scan.txt &lt;IP&gt;</code><span class="cmd-desc">Scan ports & services</span></div>
+        <div class="cmd-row"><code class="cmd">ffuf -u http://&lt;IP&gt;/FUZZ -w /usr/share/wordlists/apeos/web-common.txt</code><span class="cmd-desc">Fuzzing web (wordlist intégrée)</span></div>
+        <div class="cmd-row"><code class="cmd">termshark -i eth0</code><span class="cmd-desc">Wireshark dans le terminal</span></div>
+        <div class="cmd-row"><code class="cmd">arp-scan -l</code><span class="cmd-desc">Découverte hôtes réseau local</span></div>
+        <div class="cmd-row"><code class="cmd">ports</code><span class="cmd-desc">Alias ss -tulanp (ports ouverts)</span></div>
+        <div class="cmd-row"><code class="cmd">serve</code><span class="cmd-desc">Serveur HTTP rapide sur :8000</span></div>
+      </article>
+
+      <article class="card">
+        <div class="card-head"><span>Virtualisation & Système</span></div>
+        <div class="cmd-row"><code class="cmd">virt-manager</code><span class="cmd-desc">VMs QEMU/KVM (libvirt à la demande)</span></div>
+        <div class="cmd-row"><code class="cmd">podman run --rm -it alpine</code><span class="cmd-desc">Conteneurs rootless (0 daemon, compatible docker)</span></div>
+        <div class="cmd-row"><code class="cmd">sudo tlp-stat -b</code><span class="cmd-desc">État batterie & profil éco TLP</span></div>
+        <div class="cmd-row"><code class="cmd">zramctl</code><span class="cmd-desc">Compression RAM zRAM active</span></div>
+        <div class="cmd-row"><code class="cmd">sudo ufw status</code><span class="cmd-desc">État du pare-feu UFW</span></div>
+        <div class="cmd-row"><code class="cmd">ncdu</code><span class="cmd-desc">Analyser l'espace disque</span></div>
+        <div class="cmd-row"><code class="cmd">pulsemixer</code><span class="cmd-desc">Mixeur audio PipeWire TUI</span></div>
+      </article>
+    </div>
+  </section>
+
+  <footer>
+    <span>[/] Rechercher • [1-4] Onglets • Super+A Centre de contrôle • Super+F1 Mémo</span>
+    <button type="button" id="resetBtn">Réinitialiser les raccourcis web</button>
+  </footer>
+</main>
+
+<div class="toast" id="toast">Copié dans le presse-papiers</div>
+
+<script>
+const ENGINES = [
+  { id: "ddg", label: "DuckDuckGo", bang: "!ddg", url: q => "https://duckduckgo.com/?q=" + encodeURIComponent(q) },
+  { id: "gh",  label: "GitHub",     bang: "!gh",  url: q => "https://github.com/search?q=" + encodeURIComponent(q) },
+  { id: "cve", label: "CVE / NVD",  bang: "!cve", url: q => "https://nvd.nist.gov/vuln/search/results?query=" + encodeURIComponent(q) },
+  { id: "deb", label: "Debian Pkg", bang: "!deb", url: q => "https://packages.debian.org/search?suite=trixie&keywords=" + encodeURIComponent(q) },
+  { id: "aw",  label: "ArchWiki",   bang: "!aw",  url: q => "https://wiki.archlinux.org/index.php?search=" + encodeURIComponent(q) },
+  { id: "edb", label: "Exploit-DB", bang: "!edb", url: q => "https://www.exploit-db.com/search?q=" + encodeURIComponent(q) },
+];
+
+const DEFAULT_GROUPS = [
+  { name: "Dev", links: [
+    { title: "GitHub", url: "https://github.com" },
+    { title: "Go Docs", url: "https://pkg.go.dev" },
+    { title: "Rust Docs", url: "https://docs.rs" },
+    { title: "MDN Web Docs", url: "https://developer.mozilla.org" },
+  ]},
+  { name: "CyberSec", links: [
+    { title: "HackTricks", url: "https://book.hacktricks.wiki" },
+    { title: "GTFOBins", url: "https://gtfobins.github.io" },
+    { title: "CyberChef", url: "https://gchq.github.io/CyberChef/" },
+    { title: "Exploit-DB", url: "https://www.exploit-db.com" },
+  ]},
+  { name: "Système", links: [
+    { title: "Debian Trixie", url: "https://packages.debian.org/trixie/" },
+    { title: "i3 User Guide", url: "https://i3wm.org/docs/userguide.html" },
+    { title: "ArchWiki", url: "https://wiki.archlinux.org" },
+    { title: "Regex101", url: "https://regex101.com" },
+  ]},
+  { name: "Local", links: [
+    { title: "HTTP :8000", url: "http://127.0.0.1:8000" },
+    { title: "Dev :3000", url: "http://127.0.0.1:3000" },
+    { title: "Proxy :8080", url: "http://127.0.0.1:8080" },
+  ]}
+];
+
+const SHORTCUTS = [
+  ["ApeOS", "Super + A", "Ouvrir le Centre de Contrôle ApeOS"],
+  ["ApeOS", "Super + Shift + T", "Ouvrir ApeOS Todo (projets & tâches)"],
+  ["ApeOS", "Super + Shift + V", "Presse-papiers Rofi (Alt+1 Pin, Alt+2 Suppr, Alt+3 Transform, Alt+4 Pause, Alt+5 Wipe)"],
+  ["ApeOS", "Super + C", "Menu actions rapides (cible, IP, chrono, clavier)"],
+  ["ApeOS", "Super + Shift + N", "Basculer le mode nuit (3800K / OFF)"],
+  ["ApeOS", "Super + Shift + K", "Basculer le clavier AZERTY (FR) ↔ QWERTY (US)"],
+  ["ApeOS", "Super + Shift + D", "Mode Ne pas déranger (pause notifications Dunst)"],
+  ["ApeOS", "Super + Shift + H", "Réafficher la dernière notification Dunst"],
+  ["ApeOS", "Super + X / Super + L", "Power Menu / Verrouiller l'écran (auto-verrouillé à la veille)"],
+  ["ApeOS", "Super + F1", "Afficher le mémo des raccourcis"],
+  ["Apps", "Super + Enter", "Ouvrir Kitty (Zsh + Powerlevel10k)"],
+  ["Apps", "Super + Shift + Enter", "Afficher / masquer le terminal Scratchpad flottant"],
+  ["Apps", "Super + E", "Ouvrir Yazi (gestionnaire de fichiers TUI)"],
+  ["Apps", "Super + D / Super + Tab", "Lanceur d'applications Rofi / Changer de fenêtre"],
+  ["Apps", "Super + B", "Ouvrir Firefox ESR"],
+  ["Apps", "Print / Super + Shift + S", "Capture d'écran (Flameshot)"],
+  ["i3", "Super + 1..6", "Changer de workspace (Shift pour y déplacer la fenêtre)"],
+  ["i3", "Super + H / Super + V", "Split horizontal / vertical"],
+  ["i3", "Super + F / Super + Shift + Q", "Plein écran / Fermer la fenêtre active"],
+  ["i3", "Super + R", "Mode redimensionnement (flèches puis Esc/Enter)"],
+  ["i3", "Super + Shift + Space", "Basculer fenêtre flottante / tiling"],
+  ["i3", "Super + S / Z / T", "Disposition stacking / tabbed / toggle split"],
+  ["Todo", "Tab / ← → / h l", "Changer de panneau (Projets ↔ Tâches)"],
+  ["Todo", "a / e / d / Space", "Ajouter / Éditer / Supprimer / Cocher une tâche"],
+  ["Todo", "u / s / /", "Priorité P1..P3 / Échéance YYYY-MM-DD / Filtrer"],
+  ["Neovim", "Space + w / Space + q", "Enregistrer / Quitter"],
+  ["Neovim", "Ctrl + h / j / k / l", "Naviguer entre les splits Neovim"],
+  ["Neovim", "J / K (mode visuel)", "Déplacer les lignes sélectionnées vers le bas / haut"],
+];
+
+// Tabs
+const tabOrder = ["home", "tuto", "keys", "tools"];
+function switchTab(id) {
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
+  document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === "panel-" + id));
+  localStorage.setItem("apeos_tab", id);
+}
+document.querySelectorAll(".tab-btn").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+
+// Clock
+function renderClock() {
+  const now = new Date();
+  document.getElementById("clock").textContent = now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  document.getElementById("date").textContent = now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+}
+renderClock();
+setInterval(renderClock, 15000);
+
+// Search
+let activeEngine = localStorage.getItem("apeos_engine") || "ddg";
+function renderEngines() {
+  const el = document.getElementById("engines");
+  el.innerHTML = "";
+  ENGINES.forEach(eng => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "engine-btn" + (eng.id === activeEngine ? " active" : "");
+    b.textContent = eng.label;
+    b.onclick = () => {
+      activeEngine = eng.id;
+      localStorage.setItem("apeos_engine", activeEngine);
+      renderEngines();
+      document.getElementById("q").focus();
+    };
+    el.appendChild(b);
+  });
+}
+renderEngines();
+
+document.getElementById("searchForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const raw = document.getElementById("q").value.trim();
+  if (!raw) return;
+  if (/^https?:\/\//i.test(raw)) { window.location.href = raw; return; }
+  let eng = ENGINES.find(x => x.id === activeEngine) || ENGINES[0];
+  let query = raw;
+  for (const c of ENGINES) {
+    if (raw.startsWith(c.bang + " ")) {
+      eng = c;
+      query = raw.slice(c.bang.length + 1).trim();
+      break;
+    }
+  }
+  if (query) window.location.href = eng.url(query);
+});
+
+// Shortcuts web grid
+let groups = JSON.parse(localStorage.getItem("apeos_groups") || "null") || structuredClone(DEFAULT_GROUPS);
+function saveGroups() { localStorage.setItem("apeos_groups", JSON.stringify(groups)); }
+function renderGrid() {
+  const grid = document.getElementById("grid");
+  grid.innerHTML = "";
+  groups.forEach((g, gi) => {
+    const card = document.createElement("div");
+    card.className = "card";
+    const head = document.createElement("div");
+    head.className = "card-head";
+    const title = document.createElement("span");
+    title.textContent = g.name;
+    const addBtn = document.createElement("button");
+    addBtn.type = "button";
+    addBtn.title = "Ajouter un lien";
+    addBtn.textContent = "+";
+    addBtn.onclick = () => {
+      const name = prompt("Nom du raccourci :");
+      if (!name) return;
+      let url = prompt("URL (ex: https://...) :");
+      if (!url) return;
+      if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+      groups[gi].links.push({ title: name.trim(), url: url.trim() });
+      saveGroups();
+      renderGrid();
+    };
+    head.append(title, addBtn);
+
+    const ul = document.createElement("ul");
+    ul.className = "links";
+    g.links.forEach((lnk, li) => {
+      const liEl = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = lnk.url;
+      a.textContent = lnk.title;
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "rm";
+      rm.textContent = "×";
+      rm.title = "Supprimer";
+      rm.onclick = () => { groups[gi].links.splice(li, 1); saveGroups(); renderGrid(); };
+      liEl.append(a, rm);
+      ul.appendChild(liEl);
+    });
+    card.append(head, ul);
+    grid.appendChild(card);
+  });
+}
+renderGrid();
+
+// Filterable keyboard shortcuts
+function renderShortcuts(filter = "") {
+  const body = document.getElementById("ksBody");
+  const f = filter.trim().toLowerCase();
+  body.innerHTML = "";
+  SHORTCUTS.filter(([cat, key, desc]) =>
+    !f || cat.toLowerCase().includes(f) || key.toLowerCase().includes(f) || desc.toLowerCase().includes(f)
+  ).forEach(([cat, key, desc]) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td><span class="ks-cat">${cat}</span></td><td><kbd>${key}</kbd></td><td>${desc}</td>`;
+    body.appendChild(tr);
+  });
+}
+renderShortcuts();
+document.getElementById("ksFilter").addEventListener("input", e => renderShortcuts(e.target.value));
+
+// Click-to-copy CLI commands
+const toast = document.getElementById("toast");
+let toastTimer = null;
+document.querySelectorAll("code.cmd").forEach(el => {
+  el.title = "Cliquer pour copier";
+  el.addEventListener("click", () => {
+    navigator.clipboard?.writeText(el.textContent.trim()).catch(() => {});
+    toast.textContent = "Copié : " + el.textContent.trim();
+    toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("show"), 1600);
+  });
+});
+
+// Notes
+const notesEl = document.getElementById("notes");
+const savedMsg = document.getElementById("savedMsg");
+notesEl.value = localStorage.getItem("apeos_notes") || "";
+let saveTimer = null;
+notesEl.addEventListener("input", () => {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    localStorage.setItem("apeos_notes", notesEl.value);
+    savedMsg.textContent = "Enregistré";
+    setTimeout(() => { savedMsg.textContent = ""; }, 1200);
+  }, 250);
+});
+
+document.getElementById("resetBtn").onclick = () => {
+  groups = structuredClone(DEFAULT_GROUPS);
+  saveGroups();
+  renderGrid();
+};
+
+// Keyboard navigation: / search, 1-4 tabs
+document.addEventListener("keydown", e => {
+  const inField = document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "TEXTAREA";
+  if (inField) return;
+  if (e.key === "/") {
+    e.preventDefault();
+    const activeTab = document.querySelector(".tab-btn.active")?.dataset.tab;
+    if (activeTab === "keys") {
+      document.getElementById("ksFilter").focus();
+    } else {
+      switchTab("home");
+      document.getElementById("q").focus();
+    }
+  } else if (["1", "2", "3", "4"].includes(e.key)) {
+    switchTab(tabOrder[Number(e.key) - 1]);
+  }
+});
+</script>
+</body>
+</html>

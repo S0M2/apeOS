@@ -1,0 +1,70 @@
+configuration {
+    modi: "drun,run,window";
+    font: "JetBrainsMono Nerd Font 11";
+    show-icons: true;
+    terminal: "kitty";
+    drun-display-format: "{name}";
+}
+
+* {
+    bg: rgba(19, 16, 22, 90%);
+    bg-alt: rgba(29, 24, 34, 94%);
+    bg-sel: rgba(47, 39, 56, 98%);
+    fg: #f3ece7;
+    fg-muted: #9e919b;
+    accent: #ff7a3d;
+    identity: #be7ef2;
+    border: #2f2738;
+
+    background-color: transparent;
+    text-color: @fg;
+}
+
+window {
+    width: 46%;
+    background-color: @bg;
+    border: 2px;
+    border-color: @identity;
+    border-radius: 10px;
+    padding: 16px;
+}
+
+mainbox {
+    spacing: 12px;
+}
+
+inputbar {
+    background-color: @bg-alt;
+    border: 1px;
+    border-color: @border;
+    padding: 12px 14px;
+    border-radius: 6px;
+    children: [ prompt, entry ];
+    spacing: 10px;
+}
+
+prompt {
+    text-color: @identity;
+}
+
+entry {
+    placeholder: "Rechercher...";
+    placeholder-color: @fg-muted;
+}
+
+listview {
+    lines: 8;
+    spacing: 5px;
+}
+
+element {
+    padding: 8px 12px;
+    border-radius: 6px;
+}
+
+element selected {
+    background-color: @bg-sel;
+    text-color: @accent;
+    border: 1px;
+    border-color: @accent;
+}
