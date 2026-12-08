@@ -9,6 +9,10 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 type TodoItem struct {
@@ -34,7 +38,7 @@ func todoPath() string { return homePath(".config", "apeos", "todos.json") }
 
 func defaultTodoStore() TodoStore {
 	return TodoStore{
-		NextID: 3,
+		NextID: 2,
 		Projects: []TodoProject{
 			{
 				Name: "Général",
@@ -98,6 +102,20 @@ func sanitizeTodoText(s string) string {
 	return out
 }
 
+// extractInlineTags sépare "Ma tâche #cyber #dev" en ("Ma tâche", "#cyber #dev").
+func extractInlineTags(raw string) (string, string) {
+	words := strings.Fields(raw)
+	var textParts, tagParts []string
+	for _, w := range words {
+		if strings.HasPrefix(w, "#") && len(w) > 1 {
+			tagParts = append(tagParts, w)
+		} else {
+			textParts = append(textParts, w)
+		}
+	}
+	return sanitizeTodoText(strings.Join(textParts, " ")), sanitizeTodoText(strings.Join(tagParts, " "))
+}
+
 func projectProgress(p TodoProject) (done, total int) {
 	total = len(p.Items)
 	for _, it := range p.Items {
@@ -108,14 +126,14 @@ func projectProgress(p TodoProject) (done, total int) {
 	return
 }
 
-func priorityBadge(prio int) string {
+func priorityLabel(prio int) string {
 	switch prio {
 	case 1:
-		return fgRed + aBold + "● P1" + aReset
+		return sDanger.Render("P1")
 	case 3:
-		return fgTaupe + "● P3" + aReset
+		return sMuted.Render("P3")
 	default:
-		return fgOrange + "● P2" + aReset
+		return sAccent.Render("P2")
 	}
 }
 
@@ -138,6 +156,22 @@ func sortTodoItems(items []TodoItem) {
 	})
 }
 
+func truncateStr(s string, max int) string {
+	r := []rune(s)
+	if max <= 0 {
+		return ""
+	}
+	if len(r) <= max {
+		return s
+	}
+	if max == 1 {
+		return "…"
+	}
+	return string(r[:max-1]) + "…"
+}
+
+// --- CLI ---
+
 func cmdTodo(args []string) {
 	if len(args) == 0 {
 		runTodoTUI()
@@ -148,39 +182,39 @@ func cmdTodo(args []string) {
 	case "list", "ls":
 		for _, p := range st.Projects {
 			done, total := projectProgress(p)
-			fmt.Printf("\n%s%s [%d/%d]%s\n", fgMauve+aBold, p.Name, done, total, aReset)
+			fmt.Printf("\n%s %s\n", sIdentity.Render(p.Name), sMuted.Render(fmt.Sprintf("[%d/%d]", done, total)))
 			if len(p.Items) == 0 {
-				fmt.Printf("  %s(vide)%s\n", fgTaupe, aReset)
+				fmt.Println("  " + sMuted.Render("(vide)"))
 				continue
 			}
 			sortTodoItems(p.Items)
 			for _, it := range p.Items {
-				mark := "[ ]"
-				col := fgCream
+				mark := sAccent.Render("○")
+				txt := sText.Render(it.Text)
 				if it.Done {
-					mark = "[✓]"
-					col = fgTaupe
+					mark = sSuccess.Render("●")
+					txt = sMuted.Render(it.Text)
 				}
 				extra := ""
 				if it.Due != "" {
-					extra += " " + fgPeach + "(" + it.Due + ")" + aReset
+					extra += " " + sPeach.Render(it.Due)
 				}
 				if it.Tags != "" {
-					extra += " " + fgSage + it.Tags + aReset
+					extra += " " + sIdentity.Render(it.Tags)
 				}
-				fmt.Printf("  %s#%-3d%s %s %s %s%s%s%s\n", fgTaupe, it.ID, aReset, priorityBadge(it.Priority), mark, col, it.Text, aReset, extra)
+				fmt.Printf("  %s %s %s %s%s\n", sMuted.Render(fmt.Sprintf("#%-3d", it.ID)), priorityLabel(it.Priority), mark, txt, extra)
 			}
 		}
 	case "add":
 		if len(args) < 2 {
-			fmt.Println("Usage: apeos todo add <texte> [projet]")
+			fmt.Println("Usage: apeos todo add <texte> [#tags]")
 			return
 		}
-		text := sanitizeTodoText(strings.Join(args[1:], " "))
+		text, tags := extractInlineTags(strings.Join(args[1:], " "))
 		if text == "" {
 			return
 		}
-		it := TodoItem{ID: st.NextID, Text: text, Priority: 2}
+		it := TodoItem{ID: st.NextID, Text: text, Priority: 2, Tags: tags}
 		st.NextID++
 		st.Projects[0].Items = append(st.Projects[0].Items, it)
 		saveTodos(st)
@@ -233,256 +267,273 @@ func cmdTodo(args []string) {
 	}
 }
 
-func runTodoTUI() {
-	setRawMode(true)
-	fmt.Print(aAltOn + aHideCur)
-	defer func() {
-		fmt.Print(aShowCur + aReset + aAltOff)
-		setRawMode(false)
-	}()
+// --- Bubble Tea TUI ---
 
-	st := loadTodos()
-	focusRight := true
-	projIdx := 0
-	itemIdx := 0
-	filter := ""
-	status := "Prêt"
+type todoInputMode int
 
-	for {
-		w, h := termSize()
-		if projIdx >= len(st.Projects) {
-			projIdx = len(st.Projects) - 1
+const (
+	inputNone todoInputMode = iota
+	inputNewProject
+	inputRenameProject
+	inputNewTask
+	inputEditTask
+	inputDueDate
+	inputFilter
+)
+
+type todoModel struct {
+	store      TodoStore
+	width      int
+	height     int
+	focusRight bool
+	projIdx    int
+	itemIdx    int
+	filter     string
+	status     string
+	mode       todoInputMode
+	input      textinput.Model
+	inputTitle string
+}
+
+func newTodoModel() todoModel {
+	return todoModel{
+		store:      loadTodos(),
+		width:      100,
+		height:     30,
+		focusRight: true,
+		status:     "Prêt",
+	}
+}
+
+func (m todoModel) Init() tea.Cmd { return nil }
+
+func (m todoModel) visibleItems() []int {
+	if m.projIdx < 0 || m.projIdx >= len(m.store.Projects) {
+		return nil
+	}
+	cur := &m.store.Projects[m.projIdx]
+	sortTodoItems(cur.Items)
+	low := strings.ToLower(m.filter)
+	out := make([]int, 0, len(cur.Items))
+	for i, it := range cur.Items {
+		if low == "" ||
+			strings.Contains(strings.ToLower(it.Text), low) ||
+			strings.Contains(strings.ToLower(it.Tags), low) {
+			out = append(out, i)
 		}
-		if projIdx < 0 {
-			projIdx = 0
-		}
-		curProj := &st.Projects[projIdx]
-		sortTodoItems(curProj.Items)
+	}
+	return out
+}
 
-		visible := make([]int, 0, len(curProj.Items))
-		lowFilter := strings.ToLower(filter)
-		for i, it := range curProj.Items {
-			if lowFilter == "" ||
-				strings.Contains(strings.ToLower(it.Text), lowFilter) ||
-				strings.Contains(strings.ToLower(it.Tags), lowFilter) {
-				visible = append(visible, i)
+func (m *todoModel) clamp() {
+	if len(m.store.Projects) == 0 {
+		m.store = defaultTodoStore()
+	}
+	if m.projIdx >= len(m.store.Projects) {
+		m.projIdx = len(m.store.Projects) - 1
+	}
+	if m.projIdx < 0 {
+		m.projIdx = 0
+	}
+	vis := m.visibleItems()
+	if m.itemIdx >= len(vis) {
+		m.itemIdx = len(vis) - 1
+	}
+	if m.itemIdx < 0 {
+		m.itemIdx = 0
+	}
+}
+
+func (m todoModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width = msg.Width
+		m.height = msg.Height
+		return m, nil
+
+	case tea.MouseMsg:
+		if m.mode != inputNone {
+			return m, nil
+		}
+		switch msg.Button {
+		case tea.MouseButtonWheelUp:
+			if m.focusRight && m.itemIdx > 0 {
+				m.itemIdx--
+			} else if !m.focusRight && m.projIdx > 0 {
+				m.projIdx--
+				m.itemIdx = 0
+			}
+		case tea.MouseButtonWheelDown:
+			vis := m.visibleItems()
+			if m.focusRight && m.itemIdx < len(vis)-1 {
+				m.itemIdx++
+			} else if !m.focusRight && m.projIdx < len(m.store.Projects)-1 {
+				m.projIdx++
+				m.itemIdx = 0
 			}
 		}
-		if itemIdx >= len(visible) {
-			itemIdx = len(visible) - 1
-		}
-		if itemIdx < 0 {
-			itemIdx = 0
-		}
+		return m, nil
 
-		doneAll, totalAll := 0, 0
-		for _, p := range st.Projects {
-			d, t := projectProgress(p)
-			doneAll += d
-			totalAll += t
-		}
-		curDone, curTotal := projectProgress(*curProj)
-
-		// Layout responsive plein écran
-		leftW := w * 28 / 100
-		if leftW < 26 {
-			leftW = 26
-		}
-		if leftW > 36 {
-			leftW = 36
-		}
-		rightW := w - leftW - 3 // 1 marge gauche, 1 gap milieu, 1 marge droite
-		if rightW < 30 {
-			rightW = 30
-		}
-		panelH := h - 4 // top bar (1) + spacer (1) + status (1) + keybar (1)
-		if panelH < 8 {
-			panelH = 8
-		}
-		bodyH := panelH - 2
-
-		// Contenu panneau gauche (Projets)
-		leftInner := leftW - 4
-		leftLines := make([]string, 0, bodyH)
-		for i, p := range st.Projects {
-			d, t := projectProgress(p)
-			cnt := fmt.Sprintf("%d/%d", d, t)
-			nameW := leftInner - len(cnt) - 3
-			if nameW < 6 {
-				nameW = 6
-			}
-			label := fmt.Sprintf(" %-*s %s ", nameW, truncateStr(p.Name, nameW), cnt)
-			if i == projIdx {
-				if !focusRight {
-					leftLines = append(leftLines, bgOrange+fgDark+aBold+label+aReset)
-				} else {
-					leftLines = append(leftLines, bgSel+fgCream+aBold+label+aReset)
-				}
-			} else {
-				leftLines = append(leftLines, fgTaupe+label+aReset)
-			}
-		}
-		for len(leftLines) < bodyH-2 {
-			leftLines = append(leftLines, "")
-		}
-		leftLines = append(leftLines, fgBorder+strings.Repeat("─", leftInner)+aReset)
-		leftLines = append(leftLines, renderProgressBar(curDone, curTotal, leftInner-7))
-
-		// Contenu panneau droit (Tâches) avec scroll auto
-		rightInner := rightW - 4
-		rightLines := make([]string, 0, bodyH)
-		today := time.Now().Format("2006-01-02")
-		if len(visible) == 0 {
-			rightLines = append(rightLines, "")
-			rightLines = append(rightLines, "  "+fgTaupe+"Aucune tâche dans ce projet."+aReset)
-			rightLines = append(rightLines, "  "+fgTaupe+"Appuie sur "+fgOrange+aBold+"[a]"+aReset+fgTaupe+" pour créer ta première tâche."+aReset)
-		} else {
-			start := 0
-			if itemIdx >= bodyH {
-				start = itemIdx - bodyH + 1
-			}
-			for row := start; row < len(visible) && len(rightLines) < bodyH; row++ {
-				it := curProj.Items[visible[row]]
-				check := fgOrange + "○" + aReset
-				txtCol := fgCream
-				if it.Done {
-					check = fgSage + "●" + aReset
-					txtCol = fgTaupe
-				}
-				meta := ""
-				if it.Due != "" {
-					dueCol := fgPeach
-					if !it.Done && it.Due < today {
-						dueCol = fgRed + aBold
+	case tea.KeyMsg:
+		// Mode saisie modale actif
+		if m.mode != inputNone {
+			switch msg.String() {
+			case "esc":
+				m.mode = inputNone
+				m.status = "Annulé"
+				return m, nil
+			case "enter":
+				val := strings.TrimSpace(m.input.Value())
+				cur := &m.store.Projects[m.projIdx]
+				vis := m.visibleItems()
+				switch m.mode {
+				case inputNewProject:
+					if name := sanitizeTodoText(val); name != "" {
+						m.store.Projects = append(m.store.Projects, TodoProject{Name: name})
+						m.projIdx = len(m.store.Projects) - 1
+						m.itemIdx = 0
+						saveTodos(m.store)
+						m.status = "Projet créé"
 					}
-					meta += "  " + dueCol + "󰃭 " + it.Due + aReset
+				case inputRenameProject:
+					if name := sanitizeTodoText(val); name != "" {
+						cur.Name = name
+						saveTodos(m.store)
+						m.status = "Projet renommé"
+					}
+				case inputNewTask:
+					text, tags := extractInlineTags(val)
+					if text != "" {
+						cur.Items = append(cur.Items, TodoItem{
+							ID:       m.store.NextID,
+							Text:     text,
+							Priority: 2,
+							Tags:     tags,
+						})
+						m.store.NextID++
+						saveTodos(m.store)
+						m.status = "Tâche ajoutée"
+					}
+				case inputEditTask:
+					if len(vis) > 0 && m.itemIdx < len(vis) {
+						text, tags := extractInlineTags(val)
+						if text != "" {
+							idx := vis[m.itemIdx]
+							cur.Items[idx].Text = text
+							cur.Items[idx].Tags = tags
+							saveTodos(m.store)
+							m.status = "Tâche modifiée"
+						}
+					}
+				case inputDueDate:
+					if len(vis) > 0 && m.itemIdx < len(vis) {
+						idx := vis[m.itemIdx]
+						if val == "" || val == "-" {
+							cur.Items[idx].Due = ""
+						} else {
+							cur.Items[idx].Due = val
+						}
+						saveTodos(m.store)
+						m.status = "Échéance mise à jour"
+					}
+				case inputFilter:
+					m.filter = val
+					m.itemIdx = 0
+					if val == "" {
+						m.status = "Filtre effacé"
+					} else {
+						m.status = "Filtre : " + val
+					}
 				}
-				if it.Tags != "" {
-					meta += "  " + fgMauve + it.Tags + aReset
-				}
-				maxTxt := rightInner - 14 - visWidth(meta)
-				if maxTxt < 12 {
-					maxTxt = 12
-				}
-				line := fmt.Sprintf("%s  %s  %s%s%s%s", check, priorityBadge(it.Priority), txtCol, truncateStr(it.Text, maxTxt), aReset, meta)
-				if focusRight && row == itemIdx {
-					rightLines = append(rightLines, bgSel+padRight(" ▸ "+line, rightInner)+aReset)
-				} else {
-					rightLines = append(rightLines, "   "+line)
-				}
+				m.mode = inputNone
+				m.clamp()
+				return m, nil
 			}
+			var cmd tea.Cmd
+			m.input, cmd = m.input.Update(msg)
+			return m, cmd
 		}
 
-		// Assemblage de la frame complète dans un seul buffer (zéro clignotement)
-		var frame strings.Builder
-		frame.WriteString(aHome)
+		// Navigation normale
+		vis := m.visibleItems()
+		cur := &m.store.Projects[m.projIdx]
 
-		rightTop := fmt.Sprintf("%s%d/%d%s  %s", fgTaupe, doneAll, totalAll, aReset+bgVelvet, renderProgressBar(doneAll, totalAll, 10))
-		subtitle := curProj.Name
-		if filter != "" {
-			subtitle += "  " + fgOrange + "[filtre: " + filter + "]" + aReset + bgVelvet
-		}
-		frame.WriteString(renderTopBar("APEOS TODO", subtitle, rightTop, w) + "\n\n")
-
-		leftBox := drawBox(fmt.Sprintf("Projets (%d)", len(st.Projects)), leftLines, leftW, panelH, !focusRight)
-		rightBox := drawBox(fmt.Sprintf("Tâches · %s (%d/%d)", curProj.Name, curDone, curTotal), rightLines, rightW, panelH, focusRight)
-		for _, row := range joinHorizontal(leftBox, rightBox, 1) {
-			frame.WriteString(" " + row + "\n")
-		}
-
-		// Ligne de statut + barre de raccourcis épinglée en bas
-		statusLine := fmt.Sprintf(" %s●%s %s%s%s", fgSage, aReset, fgTaupe, status, aReset)
-		frame.WriteString(padRight(statusLine, w) + "\n")
-		frame.WriteString(renderKeyBar([][2]string{
-			{"Tab", "Panneau"}, {"a", "Ajouter"}, {"Space", "Cocher"},
-			{"e", "Éditer"}, {"u", "Priorité"}, {"s", "Date"},
-			{"d", "Suppr"}, {"/", "Filtrer"}, {"q", "Quitter"},
-		}, w))
-		frame.WriteString(aClrEnd)
-		fmt.Print(frame.String())
-
-		k := readKey()
-		switch k {
-		case "q", "ESC":
-			if filter != "" && k == "ESC" {
-				filter = ""
-				status = "Filtre effacé"
-				continue
+		switch msg.String() {
+		case "ctrl+c", "q":
+			return m, tea.Quit
+		case "esc":
+			if m.filter != "" {
+				m.filter = ""
+				m.itemIdx = 0
+				m.status = "Filtre effacé"
+				return m, nil
 			}
-			return
-		case "TAB":
-			focusRight = !focusRight
-		case "LEFT", "h":
-			focusRight = false
-		case "RIGHT", "l":
-			focusRight = true
-		case "UP", "k":
-			if !focusRight {
-				if projIdx > 0 {
-					projIdx--
-					itemIdx = 0
+			return m, tea.Quit
+		case "tab":
+			m.focusRight = !m.focusRight
+		case "left", "h":
+			m.focusRight = false
+		case "right", "l":
+			m.focusRight = true
+		case "up", "k":
+			if !m.focusRight {
+				if m.projIdx > 0 {
+					m.projIdx--
+					m.itemIdx = 0
 				}
-			} else if itemIdx > 0 {
-				itemIdx--
+			} else if m.itemIdx > 0 {
+				m.itemIdx--
 			}
-		case "DOWN", "j":
-			if !focusRight {
-				if projIdx < len(st.Projects)-1 {
-					projIdx++
-					itemIdx = 0
+		case "down", "j":
+			if !m.focusRight {
+				if m.projIdx < len(m.store.Projects)-1 {
+					m.projIdx++
+					m.itemIdx = 0
 				}
-			} else if itemIdx < len(visible)-1 {
-				itemIdx++
+			} else if m.itemIdx < len(vis)-1 {
+				m.itemIdx++
 			}
-		case " ", "x", "ENTER":
-			if !focusRight {
-				focusRight = true
-			} else if len(visible) > 0 {
-				idx := visible[itemIdx]
-				curProj.Items[idx].Done = !curProj.Items[idx].Done
-				saveTodos(st)
-				status = "Statut mis à jour"
+		case " ", "x", "enter":
+			if !m.focusRight {
+				m.focusRight = true
+			} else if len(vis) > 0 {
+				idx := vis[m.itemIdx]
+				cur.Items[idx].Done = !cur.Items[idx].Done
+				saveTodos(m.store)
+				m.status = "Statut mis à jour"
 			}
 		case "a":
-			if !focusRight {
-				name := sanitizeTodoText(promptInBar("Nouveau projet", "", w, h))
-				if name != "" {
-					st.Projects = append(st.Projects, TodoProject{Name: name})
-					projIdx = len(st.Projects) - 1
-					itemIdx = 0
-					saveTodos(st)
-					status = "Projet créé : " + name
-				}
+			if !m.focusRight {
+				m.mode = inputNewProject
+				m.inputTitle = "Nouveau projet"
+				m.input = newTextInput("ex: Homelab, Audit, Cours...", "")
 			} else {
-				text := sanitizeTodoText(promptInBar("Nouvelle tâche", "", w, h))
-				if text != "" {
-					tags := sanitizeTodoText(promptInBar("Tags (#cyber #dev, optionnel)", "", w, h))
-					it := TodoItem{ID: st.NextID, Text: text, Priority: 2, Tags: tags}
-					st.NextID++
-					curProj.Items = append(curProj.Items, it)
-					saveTodos(st)
-					status = "Tâche ajoutée"
-				}
+				m.mode = inputNewTask
+				m.inputTitle = "Nouvelle tâche (ajoute #tag si besoin)"
+				m.input = newTextInput("ex: Configurer WireGuard #cyber", "")
 			}
+			return m, textinput.Blink
 		case "e":
-			if !focusRight {
-				name := sanitizeTodoText(promptInBar("Renommer le projet", curProj.Name, w, h))
-				if name != "" {
-					curProj.Name = name
-					saveTodos(st)
-					status = "Projet renommé"
+			if !m.focusRight {
+				m.mode = inputRenameProject
+				m.inputTitle = "Renommer le projet"
+				m.input = newTextInput("Nom du projet", cur.Name)
+				return m, textinput.Blink
+			} else if len(vis) > 0 {
+				it := cur.Items[vis[m.itemIdx]]
+				full := it.Text
+				if it.Tags != "" {
+					full += " " + it.Tags
 				}
-			} else if len(visible) > 0 {
-				idx := visible[itemIdx]
-				curProj.Items[idx].Text = sanitizeTodoText(promptInBar("Modifier la tâche", curProj.Items[idx].Text, w, h))
-				curProj.Items[idx].Tags = sanitizeTodoText(promptInBar("Tags", curProj.Items[idx].Tags, w, h))
-				saveTodos(st)
-				status = "Tâche modifiée"
+				m.mode = inputEditTask
+				m.inputTitle = "Modifier la tâche"
+				m.input = newTextInput("Tâche #tag", full)
+				return m, textinput.Blink
 			}
 		case "u":
-			if focusRight && len(visible) > 0 {
-				idx := visible[itemIdx]
-				p := curProj.Items[idx].Priority
+			if m.focusRight && len(vis) > 0 {
+				idx := vis[m.itemIdx]
+				p := cur.Items[idx].Priority
 				if p <= 1 {
 					p = 2
 				} else if p == 2 {
@@ -490,64 +541,187 @@ func runTodoTUI() {
 				} else {
 					p = 1
 				}
-				curProj.Items[idx].Priority = p
-				saveTodos(st)
-				status = fmt.Sprintf("Priorité → P%d", p)
+				cur.Items[idx].Priority = p
+				saveTodos(m.store)
+				m.status = fmt.Sprintf("Priorité P%d", p)
 			}
 		case "s":
-			if focusRight && len(visible) > 0 {
-				idx := visible[itemIdx]
-				curDue := curProj.Items[idx].Due
-				if curDue == "" {
-					curDue = today
+			if m.focusRight && len(vis) > 0 {
+				it := cur.Items[vis[m.itemIdx]]
+				def := it.Due
+				if def == "" {
+					def = time.Now().Format("2006-01-02")
 				}
-				due := strings.TrimSpace(promptInBar("Échéance YYYY-MM-DD ('-' pour effacer)", curDue, w, h))
-				if due == "-" {
-					curProj.Items[idx].Due = ""
-				} else if due != "" {
-					curProj.Items[idx].Due = due
-				}
-				saveTodos(st)
-				status = "Échéance mise à jour"
+				m.mode = inputDueDate
+				m.inputTitle = "Échéance (YYYY-MM-DD, vide pour effacer)"
+				m.input = newTextInput("YYYY-MM-DD", def)
+				return m, textinput.Blink
 			}
 		case "d":
-			if !focusRight {
-				if len(st.Projects) > 1 {
-					removed := st.Projects[projIdx].Name
-					st.Projects = append(st.Projects[:projIdx], st.Projects[projIdx+1:]...)
-					if projIdx >= len(st.Projects) {
-						projIdx = len(st.Projects) - 1
-					}
-					saveTodos(st)
-					status = "Projet supprimé : " + removed
+			if !m.focusRight {
+				if len(m.store.Projects) > 1 {
+					m.store.Projects = append(m.store.Projects[:m.projIdx], m.store.Projects[m.projIdx+1:]...)
+					m.clamp()
+					saveTodos(m.store)
+					m.status = "Projet supprimé"
 				} else {
-					status = "Impossible de supprimer le dernier projet"
+					m.status = "Dernier projet conservé"
 				}
-			} else if len(visible) > 0 {
-				idx := visible[itemIdx]
-				curProj.Items = append(curProj.Items[:idx], curProj.Items[idx+1:]...)
-				saveTodos(st)
-				status = "Tâche supprimée"
+			} else if len(vis) > 0 {
+				idx := vis[m.itemIdx]
+				cur.Items = append(cur.Items[:idx], cur.Items[idx+1:]...)
+				m.clamp()
+				saveTodos(m.store)
+				m.status = "Tâche supprimée"
 			}
 		case "/":
-			f := promptInBar("Filtrer ('-' pour effacer)", filter, w, h)
-			if f == "-" {
-				filter = ""
-			} else {
-				filter = f
-			}
-			itemIdx = 0
+			m.mode = inputFilter
+			m.inputTitle = "Filtrer les tâches (vide pour tout afficher)"
+			m.input = newTextInput("mot-clé ou #tag", m.filter)
+			return m, textinput.Blink
 		}
 	}
+	m.clamp()
+	return m, nil
 }
 
-func truncateStr(s string, max int) string {
-	r := []rune(s)
-	if len(r) <= max {
-		return s
+func (m todoModel) View() string {
+	w, h := m.width, m.height
+	if w < 50 {
+		w = 50
 	}
-	if max <= 1 {
-		return string(r[:max])
+	if h < 14 {
+		h = 14
 	}
-	return string(r[:max-1]) + "…"
+	if m.mode != inputNone {
+		modal := renderInputModal(m.inputTitle, m.input, w)
+		return lipgloss.Place(w, h, lipgloss.Center, lipgloss.Center, modal)
+	}
+
+	cur := m.store.Projects[m.projIdx]
+	vis := m.visibleItems()
+	doneAll, totalAll := 0, 0
+	for _, p := range m.store.Projects {
+		d, t := projectProgress(p)
+		doneAll += d
+		totalAll += t
+	}
+	curDone, curTotal := projectProgress(cur)
+
+	// Header
+	sub := cur.Name
+	if m.filter != "" {
+		sub += "  " + sAccent.Render("/"+m.filter)
+	}
+	header := renderHeaderBar("APEOS TODO", sub, renderProgress(doneAll, totalAll, 10), w-2)
+
+	// Dimensions des 2 panneaux
+	leftW := w * 27 / 100
+	if leftW < 24 {
+		leftW = 24
+	}
+	if leftW > 34 {
+		leftW = 34
+	}
+	rightW := w - leftW - 3
+	panelH := h - 4
+	bodyH := panelH - 4 // bordures + titre + séparateur
+
+	// Panneau gauche : Projets
+	leftInner := leftW - 4
+	lTitle := sTitleInactive.Render(fmt.Sprintf("Projets (%d)", len(m.store.Projects)))
+	if !m.focusRight {
+		lTitle = sTitleActive.Render(fmt.Sprintf("Projets (%d)", len(m.store.Projects)))
+	}
+	var lRows []string
+	lRows = append(lRows, lTitle, sRule.Render(strings.Repeat("─", leftInner)))
+	for i, p := range m.store.Projects {
+		d, t := projectProgress(p)
+		cnt := fmt.Sprintf("%d/%d", d, t)
+		nameW := leftInner - len(cnt) - 3
+		if nameW < 6 {
+			nameW = 6
+		}
+		row := fmt.Sprintf(" %-*s %s ", nameW, truncateStr(p.Name, nameW), cnt)
+		if i == m.projIdx {
+			if !m.focusRight {
+				lRows = append(lRows, sSelectedAccent.Width(leftInner).Render(row))
+			} else {
+				lRows = append(lRows, sSelectedRow.Width(leftInner).Render(row))
+			}
+		} else {
+			lRows = append(lRows, sMuted.Render(row))
+		}
+	}
+	for len(lRows) < panelH-4 {
+		lRows = append(lRows, "")
+	}
+	lRows = append(lRows, sRule.Render(strings.Repeat("─", leftInner)))
+	lRows = append(lRows, renderProgress(curDone, curTotal, leftInner-6))
+	leftPane := panelStyle(leftW, panelH, !m.focusRight).Render(strings.Join(lRows, "\n"))
+
+	// Panneau droit : Tâches
+	rightInner := rightW - 4
+	rTitleText := fmt.Sprintf("Tâches · %s (%d/%d)", cur.Name, curDone, curTotal)
+	rTitle := sTitleInactive.Render(rTitleText)
+	if m.focusRight {
+		rTitle = sTitleActive.Render(rTitleText)
+	}
+	var rRows []string
+	rRows = append(rRows, rTitle, sRule.Render(strings.Repeat("─", rightInner)))
+
+	today := time.Now().Format("2006-01-02")
+	if len(vis) == 0 {
+		rRows = append(rRows, "", sMuted.Render("  Aucune tâche — appuie sur ")+sAccent.Render("a")+sMuted.Render(" pour en créer une."))
+	} else {
+		start := 0
+		if m.itemIdx >= bodyH && bodyH > 0 {
+			start = m.itemIdx - bodyH + 1
+		}
+		for row := start; row < len(vis) && len(rRows) < panelH-2; row++ {
+			it := cur.Items[vis[row]]
+			mark := sAccent.Render("○")
+			txtStyle := sText
+			if it.Done {
+				mark = sSuccess.Render("●")
+				txtStyle = sMuted
+			}
+			meta := ""
+			if it.Due != "" {
+				ds := sPeach
+				if !it.Done && it.Due < today {
+					ds = sDanger
+				}
+				meta += "  " + ds.Render(it.Due)
+			}
+			if it.Tags != "" {
+				meta += "  " + sIdentity.Render(it.Tags)
+			}
+			maxTxt := rightInner - 12 - lipgloss.Width(meta)
+			if maxTxt < 12 {
+				maxTxt = 12
+			}
+			content := fmt.Sprintf("%s  %s  %s%s", mark, priorityLabel(it.Priority), txtStyle.Render(truncateStr(it.Text, maxTxt)), meta)
+			if m.focusRight && row == m.itemIdx {
+				rRows = append(rRows, sSelectedRow.Width(rightInner).Render(" ▸ "+content))
+			} else {
+				rRows = append(rRows, "   "+content)
+			}
+		}
+	}
+	rightPane := panelStyle(rightW, panelH, m.focusRight).Render(strings.Join(rRows, "\n"))
+
+	body := lipgloss.JoinHorizontal(lipgloss.Top, leftPane, " ", rightPane)
+	footer := renderFooterBar([][2]string{
+		{"tab", "panneau"}, {"a", "ajouter"}, {"space", "cocher"},
+		{"e", "éditer"}, {"u", "priorité"}, {"s", "date"},
+		{"d", "suppr"}, {"/", "filtrer"}, {"q", "quitter"},
+	}, m.status, w-2)
+
+	return lipgloss.NewStyle().Padding(0, 1).Render(header + "\n" + body + "\n" + footer)
+}
+
+func runTodoTUI() {
+	p := tea.NewProgram(newTodoModel(), tea.WithAltScreen(), tea.WithMouseCellMotion())
+	_, _ = p.Run()
 }

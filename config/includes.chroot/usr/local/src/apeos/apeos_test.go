@@ -109,18 +109,19 @@ func FuzzSanitizeTodoText(f *testing.F) {
 	})
 }
 
-func TestDrawBoxExactWidth(t *testing.T) {
-	lines := []string{
-		fgOrange + aBold + "▸ Éléments accentués" + aReset,
-		strings.Repeat("x", 120),
+func TestExtractInlineTagsAndViews(t *testing.T) {
+	txt, tags := extractInlineTags("Configurer WireGuard #cyber #vpn")
+	if txt != "Configurer WireGuard" || tags != "#cyber #vpn" {
+		t.Fatalf("unexpected parse: txt=%q tags=%q", txt, tags)
 	}
-	box := drawBox("Projets (3)", lines, 34, 6, true)
-	if len(box) != 6 {
-		t.Fatalf("expected height 6, got %d", len(box))
+	tm := newTodoModel()
+	tm.width, tm.height = 120, 32
+	if out := tm.View(); !strings.Contains(out, "APEOS TODO") {
+		t.Fatalf("todo View() missing header")
 	}
-	for i, row := range box {
-		if got := visWidth(row); got != 34 {
-			t.Fatalf("row %d: expected visible width 34, got %d (%q)", i, got, row)
-		}
+	mm := newMainModel(0)
+	mm.width, mm.height = 120, 32
+	if out := mm.View(); !strings.Contains(out, "APEOS 2.0") {
+		t.Fatalf("main View() missing header")
 	}
 }

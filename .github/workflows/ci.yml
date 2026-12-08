@@ -47,7 +47,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.23'
+          go-version-file: config/includes.chroot/usr/local/src/apeos/go.mod
 
       - name: Go vet & tests unitaires (-race)
         run: |
