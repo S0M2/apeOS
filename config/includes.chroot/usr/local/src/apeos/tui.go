@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"encoding/base64"
 	"fmt"
 	"os"
@@ -85,27 +84,11 @@ func readKey() string {
 	return string(buf[0])
 }
 
-func promptLine(label, cur string) string {
-	setRawMode(false)
-	fmt.Printf("%s\n  %s%s%s [%s]: ", aShowCur, fgOrange+aBold, label, aReset, cur)
-	sc := bufio.NewScanner(os.Stdin)
-	val := ""
-	if sc.Scan() {
-		val = strings.TrimSpace(sc.Text())
-	}
-	setRawMode(true)
-	fmt.Print(aHideCur)
-	if val == "" {
-		return cur
-	}
-	return val
-}
-
 func runTUI(startTab int) {
 	setRawMode(true)
-	fmt.Print(aHideCur)
+	fmt.Print(aAltOn + aHideCur)
 	defer func() {
-		fmt.Print(aShowCur + aReset + aClear)
+		fmt.Print(aShowCur + aReset + aAltOff)
 		setRawMode(false)
 	}()
 
@@ -114,25 +97,42 @@ func runTUI(startTab int) {
 	wsList := loadWorkspaces()
 	wsSel := 0
 	clipSel := 0
-	status := "Prêt — utilise [1..5] ou [Tab] pour changer d'onglet, [q] pour quitter."
+	status := "Prêt"
 
 	for {
-		fmt.Print(aClear)
-		// En-tête Dusk Gibbon
-		fmt.Printf("  %s%s APEOS 2.0 %s  %sDusk Gibbon%s\n", bgMauve+fgDark+aBold, "", aReset, fgPeach, aReset)
-		fmt.Print("  ")
+		w, h := termSize()
+		panelH := h - 5 // top bar (1) + tabs (1) + spacer (1) + status (1) + keybar (1)
+		if panelH < 8 {
+			panelH = 8
+		}
+		bodyH := panelH - 2
+		fullW := w - 2
+		if fullW < 40 {
+			fullW = 40
+		}
+
+		var frame strings.Builder
+		frame.WriteString(aHome)
+
+		// En-tête plein écran
+		frame.WriteString(renderTopBar("APEOS 2.0", "Dusk Gibbon", fgTaupe+"[1..5] Onglets · [q] Quitter"+aReset+bgVelvet, w) + "\n")
+
+		// Barre d'onglets
+		var tabBar strings.Builder
+		tabBar.WriteString(" ")
 		for i, t := range tabs {
 			if i == tab {
-				fmt.Printf("%s%s %s %s ", bgOrange+fgDark+aBold, "", t, aReset)
+				tabBar.WriteString(fmt.Sprintf("%s %s %s ", bgOrange+fgDark+aBold, t, aReset))
 			} else {
-				fmt.Printf("%s%s %s %s ", bgVelvet+fgTaupe, "", t, aReset)
+				tabBar.WriteString(fmt.Sprintf("%s %s %s ", bgVelvet+fgTaupe, t, aReset))
 			}
 		}
-		fmt.Printf("\n  %s%s%s\n\n", fgMauve, strings.Repeat("─", 74), aReset)
+		frame.WriteString(padRight(tabBar.String(), w) + "\n\n")
 
+		var keyHints [][2]string
 		switch tab {
-		case 0: // Dashboard & Système
-			k, _ := exec.Command("uname", "-srm").Output()
+		case 0: // Dashboard en 2 panneaux côte à côte
+			kOut, _ := exec.Command("uname", "-srm").Output()
 			timerTxt, _ := timerStatusText()
 			target := getTarget()
 			if target == "" {
@@ -142,62 +142,114 @@ func runTUI(startTab int) {
 			if vpn == "" {
 				vpn = "inactif"
 			}
-			fmt.Printf("  %sKernel     :%s %s\n", fgMauve+aBold, aReset+fgCream, strings.TrimSpace(string(k)))
-			fmt.Printf("  %sIP Locale  :%s %s\n", fgMauve+aBold, aReset+fgSage, getLocalIP())
-			fmt.Printf("  %sIP VPN     :%s %s\n", fgMauve+aBold, aReset+fgSage, vpn)
-			fmt.Printf("  %sCible      :%s %s\n", fgMauve+aBold, aReset+fgRed, target)
-			fmt.Printf("  %sChrono     :%s %s\n\n", fgMauve+aBold, aReset+fgOrange, timerTxt)
-			fmt.Printf("  %sActions rapides :%s\n", fgPeach+aBold, aReset)
-			fmt.Printf("    %s[t]%s Définir cible   %s[x]%s Effacer cible   %s[f/u]%s Clavier FR/US   %s[n]%s Mode nuit\n", fgOrange, aReset, fgOrange, aReset, fgOrange, aReset, fgOrange, aReset)
-			fmt.Printf("    %s[z]%s Zoom DPI (100/120/144)   %s[l]%s Verrouiller   %s[p]%s Relancer Picom/Polybar   %s[o]%s Tâches\n", fgOrange, aReset, fgOrange, aReset, fgOrange, aReset, fgOrange, aReset)
+			todoSt := loadTodos()
+			doneAll, totalAll := 0, 0
+			for _, p := range todoSt.Projects {
+				d, t := projectProgress(p)
+				doneAll += d
+				totalAll += t
+			}
+
+			leftW := fullW / 2
+			rightW := fullW - leftW - 1
+			sysLines := []string{
+				"",
+				fmt.Sprintf("%s%-12s%s %s%s%s", fgMauve+aBold, "Kernel", aReset, fgCream, strings.TrimSpace(string(kOut)), aReset),
+				fmt.Sprintf("%s%-12s%s %s%s%s", fgMauve+aBold, "IP Locale", aReset, fgSage, getLocalIP(), aReset),
+				fmt.Sprintf("%s%-12s%s %s%s%s", fgMauve+aBold, "IP VPN", aReset, fgSage, vpn, aReset),
+				fmt.Sprintf("%s%-12s%s %s%s%s", fgMauve+aBold, "Cible", aReset, fgRed, target, aReset),
+				fmt.Sprintf("%s%-12s%s %s%s%s", fgMauve+aBold, "Chrono", aReset, fgOrange, timerTxt, aReset),
+				fmt.Sprintf("%s%-12s%s %s", fgMauve+aBold, "Tâches", aReset, renderProgressBar(doneAll, totalAll, 12)),
+			}
+			actLines := []string{
+				"",
+				fmt.Sprintf("%s[t]%s  Définir la cible (Polybar)", fgOrange+aBold, aReset),
+				fmt.Sprintf("%s[x]%s  Effacer la cible", fgOrange+aBold, aReset),
+				fmt.Sprintf("%s[f/u]%s Clavier AZERTY (FR) / QWERTY (US)", fgOrange+aBold, aReset),
+				fmt.Sprintf("%s[n]%s  Mode nuit 3800K (toggle)", fgOrange+aBold, aReset),
+				fmt.Sprintf("%s[z]%s  Zoom DPI global (100 / 120 / 144)", fgOrange+aBold, aReset),
+				fmt.Sprintf("%s[o]%s  Ouvrir ApeOS Todo", fgMauve+aBold, aReset),
+				fmt.Sprintf("%s[l]%s  Verrouiller l'écran (i3lock)", fgPeach+aBold, aReset),
+				fmt.Sprintf("%s[p]%s  Relancer Picom & Polybar", fgSage+aBold, aReset),
+			}
+			leftBox := drawBox("Système & Réseau", sysLines, leftW, panelH, true)
+			rightBox := drawBox("Actions rapides", actLines, rightW, panelH, false)
+			for _, row := range joinHorizontal(leftBox, rightBox, 1) {
+				frame.WriteString(" " + row + "\n")
+			}
+			keyHints = [][2]string{{"t", "Cible"}, {"n", "Nuit"}, {"o", "Todo"}, {"z", "DPI"}, {"f/u", "Clavier"}, {"Tab", "Onglet"}, {"q", "Quitter"}}
 
 		case 1: // Bureaux 1..6
 			colMap := map[string]string{}
 			for _, c := range wsColors {
 				colMap[c.hex] = c.label
 			}
-			fmt.Printf("  %s%-3s %-6s %-14s %-18s %s%s\n\n", aBold+fgPeach, "#", "ICÔNE", "NOM", "COULEUR", "APP AUTO", aReset)
-			for i, w := range wsList {
-				cname := colMap[w.Color]
+			innerW := fullW - 4
+			lines := []string{
+				fmt.Sprintf("%s%-4s %-6s %-16s %-18s %s%s", fgPeach+aBold, "#", "ICÔNE", "NOM", "COULEUR", "APP AUTO", aReset),
+				fgBorder + strings.Repeat("─", innerW) + aReset,
+			}
+			for i, ws := range wsList {
+				cname := colMap[ws.Color]
 				if cname == "" {
-					cname = w.Color
+					cname = ws.Color
 				}
-				assign := w.Assign
+				assign := ws.Assign
 				if assign == "" {
 					assign = "—"
 				}
-				ic := w.Icon
+				ic := ws.Icon
 				if ic == "" {
 					ic = "·"
 				}
-				line := fmt.Sprintf("  %-3d %-5s  %-14s %-18s %s", w.Num, ic, w.Name, cname, assign)
+				rowTxt := fmt.Sprintf("%-4d %-6s %-16s %-18s %s", ws.Num, ic, ws.Name, cname, assign)
 				if i == wsSel {
-					fmt.Printf("%s%s%-72s%s\n", bgSel, fgOrange+aBold, line, aReset)
+					lines = append(lines, bgSel+fgOrange+aBold+padRight("▸ "+rowTxt, innerW)+aReset)
 				} else {
-					fmt.Printf("%s%s%s\n", fgCream, line, aReset)
+					lines = append(lines, fgCream+"  "+rowTxt+aReset)
 				}
 			}
-			fmt.Printf("\n  %s[↑/↓]%s Choisir  %s[n]%s Nom  %s[i]%s Icône  %s[c]%s Couleur  %s[a]%s App  %s[s]%s Appliquer  %s[r]%s Défaut\n",
-				fgOrange, aReset, fgOrange, aReset, fgOrange, aReset, fgOrange, aReset, fgOrange, aReset, fgSage+aBold, aReset, fgTaupe, aReset)
+			for _, row := range drawBox("Bureaux dynamiques i3 / Polybar", lines, fullW, panelH, true) {
+				frame.WriteString(" " + row + "\n")
+			}
+			keyHints = [][2]string{{"↑↓", "Choisir"}, {"n", "Nom"}, {"i", "Icône"}, {"c", "Couleur"}, {"a", "App"}, {"s", "Appliquer"}, {"r", "Défaut"}, {"q", "Quitter"}}
 
 		case 2: // Chrono & Pomodoro
 			plain, _ := timerStatusText()
-			fmt.Printf("  %sÉtat actuel :%s  %s%s%s\n\n", fgMauve+aBold, aReset, fgOrange+aBold, plain, aReset)
-			fmt.Printf("  %s[Space / Enter]%s Démarrer / Pause Chrono\n", fgOrange, aReset)
-			fmt.Printf("  %s[p]%s Pomodoro 25 min    %s[s]%s Session 15 min    %s[b]%s Pause 5 min\n", fgMauve, aReset, fgMauve, aReset, fgSage, aReset)
-			fmt.Printf("  %s[m]%s Durée personnalisée (min)    %s[r]%s Réinitialiser\n", fgPeach, aReset, fgRed, aReset)
-
-		case 3: // Presse-papiers (apeclip)
-			items := loadClips()
-			mode := fgSage + "ACTIF"
-			if isClipPaused() {
-				mode = fgRed + "MODE FANTÔME (Pause)"
+			lines := []string{
+				"",
+				fmt.Sprintf("  %sÉtat actuel :%s  %s%s%s", fgMauve+aBold, aReset, fgOrange+aBold, plain, aReset),
+				"",
+				fmt.Sprintf("  %s[Space / Enter]%s  Démarrer ou mettre en pause le chronomètre", fgOrange+aBold, aReset),
+				fmt.Sprintf("  %s[p]%s              Pomodoro 25 min", fgMauve+aBold, aReset),
+				fmt.Sprintf("  %s[s]%s              Session courte 15 min", fgMauve+aBold, aReset),
+				fmt.Sprintf("  %s[b]%s              Pause 5 min", fgSage+aBold, aReset),
+				fmt.Sprintf("  %s[m]%s              Durée personnalisée (en minutes)", fgPeach+aBold, aReset),
+				fmt.Sprintf("  %s[r]%s              Réinitialiser (masque le chrono dans Polybar)", fgRed+aBold, aReset),
 			}
-			fmt.Printf("  %sÉtat :%s %s%s  (%d entrées)\n\n", fgMauve+aBold, aReset, mode, aReset, len(items))
+			for _, row := range drawBox("Chronomètre & Pomodoro", lines, fullW, panelH, true) {
+				frame.WriteString(" " + row + "\n")
+			}
+			keyHints = [][2]string{{"Space", "Start/Pause"}, {"p", "25m"}, {"s", "15m"}, {"b", "5m"}, {"m", "Perso"}, {"r", "Reset"}, {"q", "Quitter"}}
+
+		case 3: // Presse-papiers
+			items := loadClips()
+			mode := fgSage + "ACTIF" + aReset
+			if isClipPaused() {
+				mode = fgRed + "MODE FANTÔME (Pause)" + aReset
+			}
+			innerW := fullW - 4
+			lines := []string{
+				fmt.Sprintf("%sÉtat :%s %s  %s(%d entrées — secrets filtrés automatiquement)%s", fgMauve+aBold, aReset, mode, fgTaupe, len(items), aReset),
+				fgBorder + strings.Repeat("─", innerW) + aReset,
+			}
 			if clipSel >= len(items) && len(items) > 0 {
 				clipSel = len(items) - 1
 			}
-			maxShow := 10
+			maxShow := bodyH - 2
+			if maxShow < 3 {
+				maxShow = 3
+			}
 			start := 0
 			if clipSel >= maxShow {
 				start = clipSel - maxShow + 1
@@ -205,33 +257,49 @@ func runTUI(startTab int) {
 			for i := start; i < len(items) && i < start+maxShow; i++ {
 				prev := formatClipPreview(items[i])
 				if i == clipSel {
-					fmt.Printf("  %s%s%-72s%s\n", bgSel, fgOrange+aBold, prev, aReset)
+					lines = append(lines, bgSel+fgOrange+aBold+padRight("▸ "+prev, innerW)+aReset)
 				} else {
-					fmt.Printf("  %s%s%s\n", fgCream, prev, aReset)
+					lines = append(lines, fgCream+"  "+prev+aReset)
 				}
 			}
 			if len(items) == 0 {
-				fmt.Printf("  %s(Historique vide)%s\n", fgTaupe, aReset)
+				lines = append(lines, "", "  "+fgTaupe+"Historique vide."+aReset)
 			}
-			fmt.Printf("\n  %s[↑/↓]%s Naviguer  %s[Enter]%s Copier  %s[p]%s Pin  %s[d]%s Suppr  %s[b]%s Base64  %s[g]%s Pause  %s[w]%s Wipe\n",
-				fgOrange, aReset, fgSage, aReset, fgMauve, aReset, fgRed, aReset, fgPeach, aReset, fgOrange, aReset, fgRed, aReset)
+			for _, row := range drawBox("Presse-papiers ApeOS", lines, fullW, panelH, true) {
+				frame.WriteString(" " + row + "\n")
+			}
+			keyHints = [][2]string{{"Enter", "Copier"}, {"p", "Pin"}, {"d", "Suppr"}, {"b", "Base64"}, {"g", "Pause"}, {"w", "Wipe"}, {"q", "Quitter"}}
 
 		case 4: // Raccourcis
 			rows := [][2]string{
-				{"Super + A", "Ouvrir ce Centre de Contrôle TUI (apeos)"},
-				{"Super + Enter / E", "Kitty (Zsh P10k) / Yazi (fichiers)"},
-				{"Super + D / Shift+V", "Lanceur Rofi / Presse-papiers (apeos clip)"},
-				{"Super + C / X / L", "Cyber Menu / Power Menu / Verrouiller"},
-				{"Super + 1..6", "Changer de bureau (personnalisable onglet 2)"},
+				{"Super + A", "Centre de Contrôle ApeOS"},
+				{"Super + Shift + T", "ApeOS Todo (projets, priorités, échéances)"},
+				{"Super + Enter / Shift+Enter", "Kitty / Terminal Scratchpad flottant"},
+				{"Super + E / Super + D", "Yazi (fichiers) / Lanceur Rofi"},
+				{"Super + Shift + V", "Presse-papiers Rofi (Alt+1..5)"},
+				{"Super + C / X / L", "Actions rapides / Power Menu / Verrouiller"},
+				{"Super + Shift + N / K", "Mode nuit 3800K / Clavier FR ↔ US"},
+				{"Super + Shift + D / H", "Ne pas déranger / Historique notifications"},
+				{"Super + 1..6", "Changer de workspace (personnalisable onglet 2)"},
 				{"Print / Super+Shift+S", "Capture d'écran Flameshot"},
-				{"Apps TUI", "y • clin • dooit • calcurse • kew • aerc • pass • glow • lazygit • termshark"},
 			}
+			lines := make([]string, 0, len(rows)+1)
+			lines = append(lines, "")
 			for _, r := range rows {
-				fmt.Printf("  %s%-22s%s %s%s%s\n", fgOrange+aBold, r[0], aReset, fgCream, r[1], aReset)
+				lines = append(lines, fmt.Sprintf("  %s%-28s%s %s%s%s", fgOrange+aBold, r[0], aReset, fgCream, r[1], aReset))
 			}
+			for _, row := range drawBox("Raccourcis clavier ApeOS", lines, fullW, panelH, true) {
+				frame.WriteString(" " + row + "\n")
+			}
+			keyHints = [][2]string{{"1..5", "Onglets"}, {"Tab", "Suivant"}, {"q", "Quitter"}}
 		}
 
-		fmt.Printf("\n  %s%s%s\n  %s%s%s\n", fgMauve, strings.Repeat("─", 74), aReset, fgSage, status, aReset)
+		// Barre de statut + barre de raccourcis épinglée en bas
+		statusLine := fmt.Sprintf(" %s●%s %s%s%s", fgSage, aReset, fgTaupe, status, aReset)
+		frame.WriteString(padRight(statusLine, w) + "\n")
+		frame.WriteString(renderKeyBar(keyHints, w))
+		frame.WriteString(aClrEnd)
+		fmt.Print(frame.String())
 
 		k := readKey()
 		switch k {
@@ -246,41 +314,41 @@ func runTUI(startTab int) {
 			case 0:
 				switch k {
 				case "t":
-					v := promptLine("IP / Domaine cible", getTarget())
+					v := promptInBar("IP / Domaine cible", getTarget(), w, h)
 					if v != "" {
 						setTarget(v)
 						status = "Cible définie : " + v
 					}
 				case "x":
 					clearTarget()
-					status = "Cible effacée."
+					status = "Cible effacée"
 				case "f":
 					_ = exec.Command("setxkbmap", "fr").Run()
-					status = "Clavier passé en AZERTY (FR)."
+					status = "Clavier passé en AZERTY (FR)"
 				case "u":
 					_ = exec.Command("setxkbmap", "us").Run()
-					status = "Clavier passé en QWERTY (US)."
+					status = "Clavier passé en QWERTY (US)"
 				case "z":
-					v := promptLine("Nouveau DPI (96, 100, 120, 144)", "100")
+					v := promptInBar("Nouveau DPI (96, 100, 120, 144)", "100", w, h)
 					var d int
 					if _, err := fmt.Sscanf(v, "%d", &d); err == nil && d >= 72 && d <= 240 {
 						applyZoom(d)
-						status = fmt.Sprintf("DPI passé à %d.", d)
+						status = fmt.Sprintf("DPI passé à %d", d)
 					}
 				case "l":
 					cmdLock()
 				case "p":
 					cmdPicom()
 					cmdPolybar()
-					status = "Picom & Polybar relancés."
+					status = "Picom & Polybar relancés"
 				case "n":
 					cmdNight()
-					status = "Mode nuit basculé."
+					status = "Mode nuit basculé"
 				case "o":
 					runTodoTUI()
 					setRawMode(true)
-					fmt.Print(aHideCur)
-					status = "Retour au Dashboard."
+					fmt.Print(aAltOn + aHideCur)
+					status = "Retour au Dashboard"
 				}
 			case 1:
 				switch k {
@@ -289,9 +357,9 @@ func runTUI(startTab int) {
 				case "DOWN", "j":
 					wsSel = (wsSel + 1) % len(wsList)
 				case "n":
-					v := promptLine(fmt.Sprintf("Nom du bureau %d", wsList[wsSel].Num), wsList[wsSel].Name)
+					v := promptInBar(fmt.Sprintf("Nom du bureau %d", wsList[wsSel].Num), wsList[wsSel].Name, w, h)
 					wsList[wsSel].Name = strings.ToUpper(strings.ReplaceAll(v, ":", ""))
-					status = "Nom modifié (appuie sur [s] pour appliquer)."
+					status = "Nom modifié ([s] pour appliquer)"
 				case "i":
 					idx := 0
 					for i, ic := range wsIcons {
@@ -313,43 +381,43 @@ func runTUI(startTab int) {
 					wsList[wsSel].Color = wsColors[idx].hex
 					status = "Couleur → " + wsColors[idx].label
 				case "a":
-					v := promptLine("Classe X11 auto-assignée (ex: firefox-esr, '-' pour vide)", wsList[wsSel].Assign)
+					v := promptInBar("Classe X11 auto-assignée (ex: firefox-esr, '-' pour vide)", wsList[wsSel].Assign, w, h)
 					if v == "-" || v == "none" {
 						v = ""
 					}
 					wsList[wsSel].Assign = v
-					status = "App auto mise à jour (appuie sur [s] pour appliquer)."
+					status = "App auto mise à jour ([s] pour appliquer)"
 				case "r":
 					wsList = defaultWorkspaces()
-					status = "Valeurs par défaut restaurées ([s] pour appliquer)."
+					status = "Valeurs par défaut restaurées ([s] pour appliquer)"
 				case "s", "ENTER":
 					saveAndApplyWorkspaces(wsList)
-					status = "✔ Bureaux sauvegardés et appliqués en direct !"
+					status = "Bureaux sauvegardés et appliqués en direct"
 				}
 			case 2:
 				switch k {
 				case " ", "ENTER":
 					timerToggle()
-					status = "Chrono basculé."
+					status = "Chrono basculé"
 				case "p":
 					timerCountdown(25)
-					status = "Pomodoro 25 min lancé."
+					status = "Pomodoro 25 min lancé"
 				case "s":
 					timerCountdown(15)
-					status = "Session 15 min lancée."
+					status = "Session 15 min lancée"
 				case "b":
 					timerCountdown(5)
-					status = "Pause 5 min lancée."
+					status = "Pause 5 min lancée"
 				case "m":
-					v := promptLine("Durée en minutes", "10")
+					v := promptInBar("Durée en minutes", "10", w, h)
 					var m float64
 					if _, err := fmt.Sscanf(v, "%f", &m); err == nil && m > 0 {
 						timerCountdown(m)
-						status = fmt.Sprintf("Timer %.0f min lancé.", m)
+						status = fmt.Sprintf("Timer %.0f min lancé", m)
 					}
 				case "r":
 					timerReset()
-					status = "Chrono réinitialisé."
+					status = "Chrono réinitialisé"
 				}
 			case 3:
 				items := loadClips()
@@ -365,33 +433,33 @@ func runTUI(startTab int) {
 				case "ENTER":
 					if clipSel < len(items) {
 						copyClipboard(items[clipSel].Content)
-						status = "✔ Copié dans le presse-papiers."
+						status = "Copié dans le presse-papiers"
 					}
 				case "p":
 					if clipSel < len(items) {
 						items[clipSel].Pinned = !items[clipSel].Pinned
 						saveClips(items)
-						status = "Épingle basculée."
+						status = "Épingle basculée"
 					}
 				case "d":
 					if clipSel < len(items) {
 						items = append(items[:clipSel], items[clipSel+1:]...)
 						saveClips(items)
-						status = "Entrée supprimée."
+						status = "Entrée supprimée"
 					}
 				case "b":
 					if clipSel < len(items) {
 						enc := base64.StdEncoding.EncodeToString([]byte(items[clipSel].Content))
 						copyClipboard(enc)
-						status = "✔ Encodé en Base64 et copié."
+						status = "Encodé en Base64 et copié"
 					}
 				case "g":
 					toggleClipPause()
-					status = "Mode Fantôme basculé."
+					status = "Mode Fantôme basculé"
 				case "w":
-					wipeClips()
+					saveClips(nil)
 					clipSel = 0
-					status = "Historique vidé."
+					status = "Historique vidé"
 				}
 			}
 		}

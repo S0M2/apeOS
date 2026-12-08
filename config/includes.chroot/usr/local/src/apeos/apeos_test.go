@@ -108,3 +108,19 @@ func FuzzSanitizeTodoText(f *testing.F) {
 		}
 	})
 }
+
+func TestDrawBoxExactWidth(t *testing.T) {
+	lines := []string{
+		fgOrange + aBold + "▸ Éléments accentués" + aReset,
+		strings.Repeat("x", 120),
+	}
+	box := drawBox("Projets (3)", lines, 34, 6, true)
+	if len(box) != 6 {
+		t.Fatalf("expected height 6, got %d", len(box))
+	}
+	for i, row := range box {
+		if got := visWidth(row); got != 34 {
+			t.Fatalf("row %d: expected visible width 34, got %d (%q)", i, got, row)
+		}
+	}
+}
