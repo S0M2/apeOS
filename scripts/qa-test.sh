@@ -89,12 +89,12 @@ for _ in $(seq 1 30); do
     sleep 0.2
 done
 
-echo "==> [ApeOS QA] Capture 1/4 : GRUB (t+9s)..."
+echo "==> [ApeOS QA] Capture 1/6 : GRUB (t+9s)..."
 sleep 9
 snap "01-grub"
 qmp_cmd "sendkey ret"
 
-echo "==> [ApeOS QA] Capture 2/4 : Boot / Plymouth (t+17s)..."
+echo "==> [ApeOS QA] Capture 2/6 : Boot / Plymouth (t+17s)..."
 sleep 8
 snap "02-boot"
 
@@ -102,10 +102,26 @@ echo "==> [ApeOS QA] Attente du bureau i3 + Polybar (t+45s)..."
 sleep 28
 snap "03-desktop"
 
-echo "==> [ApeOS QA] Ouverture du Centre TUI Go (Super+A en AZERTY = scancode q)..."
+echo "==> [ApeOS QA] Capture 4/6 : Centre de Contrôle apeos (Super+A en AZERTY = scancode q)..."
 qmp_cmd "sendkey meta_l-q"
 sleep 4
 snap "04-apeos-tui"
+qmp_cmd "sendkey a"
+sleep 1
+
+echo "==> [ApeOS QA] Capture 5/6 : ApeOS Todo (Super+Shift+T)..."
+qmp_cmd "sendkey meta_l-shift-t"
+sleep 3
+snap "05-apeos-todo"
+qmp_cmd "sendkey a"
+sleep 1
+
+echo "==> [ApeOS QA] Capture 6/6 : Firefox Startpage Dusk Gibbon (Super+B -> Workspace 2)..."
+qmp_cmd "sendkey meta_l-b"
+sleep 2
+qmp_cmd "sendkey meta_l-2"
+sleep 12
+snap "06-firefox-startpage"
 
 echo "==> [ApeOS QA] Extinction propre de QEMU..."
 qmp_cmd "quit"

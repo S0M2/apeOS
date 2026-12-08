@@ -292,14 +292,14 @@ func runTodoTUI() {
 		fmt.Printf("\n  %s%s%s\n", fgMauve, strings.Repeat("─", 78), aReset)
 
 		// Rendu 2 colonnes (Projets à gauche | Tâches à droite) comme dooit
-		leftTitle := fgTaupe + "PROJETS" + aReset
+		leftTitle := fgTaupe + fmt.Sprintf("%-20s", " PROJETS") + aReset
 		rightTitle := fgTaupe + "TÂCHES — " + curProj.Name + aReset
 		if !focusRight {
-			leftTitle = fgOrange + aBold + "▸ PROJETS" + aReset
+			leftTitle = fgOrange + aBold + fmt.Sprintf("%-20s", " ▸ PROJETS") + aReset
 		} else {
 			rightTitle = fgOrange + aBold + "▸ TÂCHES — " + curProj.Name + aReset
 		}
-		fmt.Printf("  %-26s │ %s\n", leftTitle, rightTitle)
+		fmt.Printf("  %s %s│%s %s\n", leftTitle, fgTaupe, aReset, rightTitle)
 		fmt.Printf("  %s%s┼%s%s\n", fgTaupe, strings.Repeat("─", 21), strings.Repeat("─", 56), aReset)
 
 		maxRows := len(st.Projects)
@@ -315,12 +315,12 @@ func runTodoTUI() {
 
 		today := time.Now().Format("2006-01-02")
 		for row := 0; row < maxRows; row++ {
-			// Colonne gauche : Projets
+			// Colonne gauche : Projets (largeur fixe 20 colonnes visibles)
 			leftCell := strings.Repeat(" ", 20)
 			if row < len(st.Projects) {
 				p := st.Projects[row]
 				d, t := projectProgress(p)
-				label := fmt.Sprintf("%-13s %2d/%-2d", truncateStr(p.Name, 13), d, t)
+				label := fmt.Sprintf("%-12s %2d/%-2d", truncateStr(p.Name, 12), d, t)
 				if row == projIdx {
 					if !focusRight {
 						leftCell = bgOrange + fgDark + aBold + " " + label + " " + aReset

@@ -38,12 +38,19 @@
     <td width="50%" align="center">
       <img src="docs/media/desktop.png" alt="Bureau ApeOS i3 + Polybar" />
       <br />
-      <sub><strong>Bureau i3 + Polybar</strong> — 1 % CPU au repos, 6 bureaux dynamiques, thème Dusk Gibbon</sub>
+      <sub><strong>Bureau i3 + Polybar</strong> — 0 % CPU / 19 % RAM au repos, 6 bureaux dynamiques, canopée Dusk Gibbon</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/media/control-center.png" alt="Centre de Contrôle ApeOS" />
+      <img src="docs/media/apeos-todo.png" alt="ApeOS Todo TUI" />
       <br />
-      <sub><strong>Centre de Contrôle <code>apeos</code> (<code>Super + A</code>)</strong> — Dashboard, Bureaux, Chrono, Presse-papiers & Tâches</sub>
+      <sub><strong>ApeOS Todo (<code>Super + Shift + T</code>)</strong> — Projets, priorités <code>P1..P3</code>, échéances & tags en Go natif</sub>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <img src="docs/media/control-center.png" alt="Centre de Contrôle ApeOS" width="68%" />
+      <br />
+      <sub><strong>Centre de Contrôle <code>apeos</code> (<code>Super + A</code>)</strong> — Dashboard, Bureaux, Chrono, Presse-papiers & Raccourcis</sub>
     </td>
   </tr>
 </table>

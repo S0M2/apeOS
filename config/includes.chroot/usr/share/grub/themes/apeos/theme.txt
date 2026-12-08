@@ -17,20 +17,20 @@ terminal-top: "10%"
 terminal-width: "80%"
 terminal-height: "78%"
 
-# Logo officiel ApeOS centré en haut (responsive)
+# Logo officiel ApeOS centré en haut (responsive, zéro chevauchement dès 800x600)
 + image {
   id = "apeos_logo"
-  left = 50%-48
-  top = 4%
-  width = 96
-  height = 96
+  left = 50%-38
+  top = 2%
+  width = 76
+  height = 76
   file = "logo.png"
 }
 
 + label {
   id = "header_title"
   left = 10%
-  top = 18%
+  top = 17%
   width = 80%
   text = "APEOS 2.0  //  SELECT BOOT"
   font = "Jersey 10 Regular 36"
