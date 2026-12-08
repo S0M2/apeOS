@@ -1,0 +1,400 @@
+#!/bin/sh
+set -e
+
+# Versions centralisées (modifiable facilement pour builds reproductibles)
+YAZI_TAG="${YAZI_TAG:-latest}"
+NERDFONT_TAG="${NERDFONT_TAG:-latest}"
+BIBATA_TAG="${BIBATA_TAG:-latest}"
+SECLISTS_REF="${SECLISTS_REF:-2025.1}"
+
+echo "==> [ApeOS Hook] Branding 2.0, outils natifs & polices..."
+
+# 1. Autoriser les majuscules dans les noms d'utilisateur (pour liveGibbon)
+if [ -f /etc/adduser.conf ]; then
+    sed -i 's/^#*NAME_REGEX=.*/NAME_REGEX="^[a-zA-Z][-a-zA-Z0-9_]*$"/' /etc/adduser.conf
+    if ! grep -q '^NAME_REGEX=' /etc/adduser.conf; then
+        echo 'NAME_REGEX="^[a-zA-Z][-a-zA-Z0-9_]*$"' >> /etc/adduser.conf
+    fi
+fi
+
+# 2. Identité ApeOS 2.0 (/etc/os-release, /etc/issue, /etc/motd)
+ARCH=$(dpkg --print-architecture)
+ARCH_UPPER=$(echo "${ARCH}" | tr '[:lower:]' '[:upper:]')
+
+cat <<EOF > /etc/os-release
+PRETTY_NAME="ApeOS 2.0 (Dusk Gibbon) ${ARCH_UPPER}"
+NAME="ApeOS"
+VERSION_ID="2.0"
+VERSION="2.0 (Dusk Gibbon)"
+VERSION_CODENAME=dusk-gibbon
+ID=apeos
+ID_LIKE=debian
+LOGO=apeos
+EOF
+
+cat <<EOF > /etc/issue
+ApeOS 2.0 (Dusk Gibbon) ${ARCH_UPPER} \n \l
+
+EOF
+
+cat <<'EOF' > /etc/motd
+ApeOS 2.0 (Dusk Gibbon) — i3 • Kitty • Yazi
+Centre de contrôle : apeos (Super+A) | Raccourcis : Super+F1 | Diagnostic : apeos doctor
+EOF
+
+# 3. Shell par défaut = zsh pour les nouveaux utilisateurs
+if [ -x /usr/bin/zsh ] && [ -f /etc/default/useradd ]; then
+    sed -i 's|^SHELL=.*|SHELL=/usr/bin/zsh|' /etc/default/useradd
+fi
+if [ -x /usr/bin/zsh ] && [ -f /etc/adduser.conf ]; then
+    sed -i 's|^#*DSHELL=.*|DSHELL=/usr/bin/zsh|' /etc/adduser.conf
+fi
+
+# 4. Autoriser Wireshark/dumpcap sans root (debconf + capabilities)
+if [ -x /usr/bin/dumpcap ]; then
+    echo "wireshark-common wireshark-common/install-setuid boolean true" | debconf-set-selections || true
+    groupadd -f wireshark
+    chgrp wireshark /usr/bin/dumpcap
+    chmod 750 /usr/bin/dumpcap
+    setcap cap_net_raw,cap_net_admin=eip /usr/bin/dumpcap || true
+fi
+
+# 5. Compilation du binaire unifié ApeOS (/usr/local/bin/apeos) puis nettoyage des sources
+if [ -d /usr/local/src/apeos ] && command -v go >/dev/null 2>&1; then
+    echo "==> [ApeOS Hook] Compilation du binaire /usr/local/bin/apeos..."
+    (cd /usr/local/src/apeos && CGO_ENABLED=0 go build -ldflags="-s -w" -o /usr/local/bin/apeos .)
+    chmod 755 /usr/local/bin/apeos
+    rm -rf /usr/local/src/apeos
+fi
+
+# 5a. Installation automatique de Yazi (binaire statique musl compatible Debian 12/13, ARM64 & AMD64)
+case "${ARCH}" in
+    arm64) YAZI_TARGET="aarch64-unknown-linux-musl" ;;
+    amd64) YAZI_TARGET="x86_64-unknown-linux-musl" ;;
+    *)     YAZI_TARGET="" ;;
+esac
+
+if [ -n "${YAZI_TARGET}" ]; then
+    echo "==> [ApeOS Hook] Téléchargement de Yazi (${YAZI_TARGET})..."
+    YAZI_TMP=$(mktemp -d)
+    curl -fsSL "https://github.com/sxyazi/yazi/releases/latest/download/yazi-${YAZI_TARGET}.zip" -o "${YAZI_TMP}/yazi.zip"
+    unzip -q "${YAZI_TMP}/yazi.zip" -d "${YAZI_TMP}"
+    install -m 755 "${YAZI_TMP}/yazi-${YAZI_TARGET}/yazi" /usr/local/bin/yazi
+    install -m 755 "${YAZI_TMP}/yazi-${YAZI_TARGET}/ya" /usr/local/bin/ya
+    rm -rf "${YAZI_TMP}"
+    /usr/local/bin/yazi --version
+fi
+
+# 5b. Tâches & Projets : remplacé par 'apeos todo' natif (zéro venv Python)
+
+# 5c. Installation de clin (clin-rs : TUI notes Markdown compatible Obsidian)
+case "${ARCH}" in
+    arm64) CLIN_TARGET="aarch64-unknown-linux-gnu" ;;
+    amd64) CLIN_TARGET="x86_64-unknown-linux-gnu" ;;
+    *)     CLIN_TARGET="" ;;
+esac
+
+if [ -n "${CLIN_TARGET}" ]; then
+    echo "==> [ApeOS Hook] Téléchargement de clin (${CLIN_TARGET})..."
+    CLIN_TMP=$(mktemp -d)
+    curl -fsSL "https://github.com/reekta92/clin-rs/releases/latest/download/clin-rs-${CLIN_TARGET}.tar.gz" -o "${CLIN_TMP}/clin.tar.gz"
+    tar -xzf "${CLIN_TMP}/clin.tar.gz" -C "${CLIN_TMP}"
+    CLIN_BIN=$(find "${CLIN_TMP}" -type f \( -name "clin" -o -name "clin-rs" \) | head -n 1)
+    if [ -n "${CLIN_BIN}" ]; then
+        install -m 755 "${CLIN_BIN}" /usr/local/bin/clin
+    fi
+    rm -rf "${CLIN_TMP}"
+fi
+
+# 5d. Compilation & installation de kew (lecteur musique TUI)
+echo "==> [ApeOS Hook] Compilation de kew..."
+KEW_TMP=$(mktemp -d)
+if git clone --depth 1 https://github.com/ravachol/kew.git "${KEW_TMP}/kew"; then
+    make -C "${KEW_TMP}/kew" -j"$(nproc)"
+    make -C "${KEW_TMP}/kew" install
+fi
+rm -rf "${KEW_TMP}"
+
+# 5e. Installation de glow (lecteur Markdown TUI, ARM64 & AMD64)
+case "${ARCH}" in
+    arm64) GLOW_ARCH="arm64" ;;
+    amd64) GLOW_ARCH="x86_64" ;;
+    *)     GLOW_ARCH="" ;;
+esac
+
+if [ -n "${GLOW_ARCH}" ]; then
+    echo "==> [ApeOS Hook] Téléchargement de glow (Linux_${GLOW_ARCH})..."
+    GLOW_URL=$(curl -fsSL "https://api.github.com/repos/charmbracelet/glow/releases/latest" | jq -r ".assets[] | select(.name | endswith(\"Linux_${GLOW_ARCH}.tar.gz\")) | .browser_download_url" | head -n 1)
+    if [ -n "${GLOW_URL}" ] && [ "${GLOW_URL}" != "null" ]; then
+        GLOW_TMP=$(mktemp -d)
+        curl -fsSL "${GLOW_URL}" -o "${GLOW_TMP}/glow.tar.gz"
+        tar -xzf "${GLOW_TMP}/glow.tar.gz" -C "${GLOW_TMP}"
+        GLOW_BIN=$(find "${GLOW_TMP}" -type f -name "glow" | head -n 1)
+        if [ -n "${GLOW_BIN}" ]; then
+            install -m 755 "${GLOW_BIN}" /usr/local/bin/glow
+        fi
+        rm -rf "${GLOW_TMP}"
+    fi
+fi
+
+# 5f. Installation de Oh My Zsh + thème Powerlevel10k dans /etc/skel
+echo "==> [ApeOS Hook] Installation de Oh My Zsh + Powerlevel10k..."
+if [ ! -d /etc/skel/.oh-my-zsh ]; then
+    git clone --depth=1 https://github.com/ohmyzsh/ohmyzsh.git /etc/skel/.oh-my-zsh
+fi
+if [ ! -d /etc/skel/.oh-my-zsh/custom/themes/powerlevel10k ]; then
+    git clone --depth=1 https://github.com/romkatv/powerlevel10k.git /etc/skel/.oh-my-zsh/custom/themes/powerlevel10k
+fi
+# Pré-télécharger gitstatusd pour un prompt Powerlevel10k instantané même hors-ligne
+if [ -x /etc/skel/.oh-my-zsh/custom/themes/powerlevel10k/gitstatus/install ]; then
+    mkdir -p /etc/skel/.cache/gitstatus
+    GITSTATUS_CACHE_DIR=/etc/skel/.cache/gitstatus /etc/skel/.oh-my-zsh/custom/themes/powerlevel10k/gitstatus/install -f || true
+fi
+
+# 5i. Installation de VSRustium (VS Code reconstruit en Rust — ARM64 & AMD64)
+case "${ARCH}" in
+    arm64) VSR_ARCH="linux-arm64.tar.gz" ;;
+    amd64) VSR_ARCH="linux-x64.tar.gz" ;;
+    *)     VSR_ARCH="" ;;
+esac
+
+if [ -n "${VSR_ARCH}" ]; then
+    echo "==> [ApeOS Hook] Téléchargement de VSRustium (${VSR_ARCH})..."
+    VSR_URL=$(curl -fsSL "https://api.github.com/repos/rokartur/vsrustium/releases/latest" | jq -r ".assets[] | select(.name | endswith(\"${VSR_ARCH}\")) | .browser_download_url" | head -n 1)
+    if [ -n "${VSR_URL}" ] && [ "${VSR_URL}" != "null" ]; then
+        VSR_TMP=$(mktemp -d)
+        if curl -fsSL "${VSR_URL}" -o "${VSR_TMP}/vsrustium.tar.gz"; then
+            mkdir -p /opt/vsrustium
+            tar -xzf "${VSR_TMP}/vsrustium.tar.gz" -C /opt/vsrustium
+            VSR_BIN=$(find /opt/vsrustium -maxdepth 3 -type f -executable \( -name "vsrustium" -o -name "VSRustium" -o -name "codium" -o -name "code" \) | head -n 1)
+            if [ -n "${VSR_BIN}" ]; then
+                ln -sfn "${VSR_BIN}" /usr/local/bin/vsrustium
+                ln -sfn "${VSR_BIN}" /usr/local/bin/code
+                mkdir -p /usr/share/applications
+                cat <<'EOF' > /usr/share/applications/vsrustium.desktop
+[Desktop Entry]
+Name=VSRustium
+Comment=Visual Studio Code rebuilt in Rust
+Exec=/usr/local/bin/vsrustium %F
+Icon=/usr/share/backgrounds/apeos/logo.png
+Terminal=false
+Type=Application
+Categories=Development;IDE;
+EOF
+            fi
+        fi
+        rm -rf "${VSR_TMP}"
+    fi
+fi
+
+# 5j. Installation de Texpile (.deb officiel, amd64 uniquement)
+if [ "${ARCH}" = "amd64" ]; then
+    echo "==> [ApeOS Hook] Téléchargement de Texpile (amd64)..."
+    TEXPILE_REL=$(curl -fsSL "https://dl.texpile.com/latest.json" | jq -r '.files.linuxDeb // empty' || true)
+    if [ -n "${TEXPILE_REL}" ]; then
+        TEXPILE_DEB="/tmp/texpile.deb"
+        if curl -fsSL "https://dl.texpile.com/${TEXPILE_REL}" -o "${TEXPILE_DEB}"; then
+            apt-get update -qq || true
+            apt-get install -y --no-install-recommends "${TEXPILE_DEB}" || dpkg -i "${TEXPILE_DEB}" || true
+            rm -f "${TEXPILE_DEB}"
+        fi
+    fi
+else
+    echo "==> [ApeOS Hook] Texpile ignoré sur ${ARCH} (paquet Linux officiel amd64 uniquement)."
+fi
+
+# 5k. Wordlists CyberSec légères (/usr/share/wordlists/apeos, < 500 Ko)
+echo "==> [ApeOS Hook] Téléchargement des wordlists légères (/usr/share/wordlists/apeos)..."
+WL_DIR="/usr/share/wordlists/apeos"
+mkdir -p "${WL_DIR}"
+curl -fsSL "https://raw.githubusercontent.com/danielmiessler/SecLists/${SECLISTS_REF}/Discovery/Web-Content/common.txt" \
+    -o "${WL_DIR}/web-common.txt" || true
+curl -fsSL "https://raw.githubusercontent.com/danielmiessler/SecLists/${SECLISTS_REF}/Discovery/DNS/subdomains-top1million-5000.txt" \
+    -o "${WL_DIR}/subdomains-5000.txt" || true
+curl -fsSL "https://raw.githubusercontent.com/danielmiessler/SecLists/${SECLISTS_REF}/Passwords/Common-Credentials/10k-most-common.txt" \
+    -o "${WL_DIR}/passwords-10k.txt" || true
+
+# 5l. Microcode CPU (amd64 bare-metal uniquement)
+if [ "${ARCH}" = "amd64" ]; then
+    echo "==> [ApeOS Hook] Installation des microcodes CPU (Intel & AMD)..."
+    apt-get update -qq || true
+    apt-get install -y --no-install-recommends intel-microcode amd64-microcode || true
+fi
+
+# 6. Installation automatique de JetBrainsMono Nerd Font
+echo "==> [ApeOS Hook] Téléchargement de JetBrainsMono Nerd Font..."
+FONT_TMP=$(mktemp -d)
+mkdir -p /usr/local/share/fonts/JetBrainsMonoNerdFont
+curl -fsSL "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.tar.xz" -o "${FONT_TMP}/JetBrainsMono.tar.xz"
+tar -xf "${FONT_TMP}/JetBrainsMono.tar.xz" -C /usr/local/share/fonts/JetBrainsMonoNerdFont
+rm -rf "${FONT_TMP}"
+fc-cache -fv >/dev/null 2>&1 || true
+
+# 6b. Installation du curseur blanc arrondi Bibata-Modern-Ice (X11/GTK/Qt/LightDM)
+echo "==> [ApeOS Hook] Téléchargement du curseur Bibata-Modern-Ice..."
+CUR_TMP=$(mktemp -d)
+mkdir -p /usr/share/icons/default
+if curl -fsSL "https://github.com/ful1e5/Bibata_Cursor/releases/latest/download/Bibata-Modern-Ice.tar.xz" -o "${CUR_TMP}/bibata.tar.xz"; then
+    tar -xf "${CUR_TMP}/bibata.tar.xz" -C /usr/share/icons/
+    cat <<'EOF' > /usr/share/icons/default/index.theme
+[Icon Theme]
+Name=Default
+Comment=Default Cursor Theme
+Inherits=Bibata-Modern-Ice
+EOF
+fi
+rm -rf "${CUR_TMP}"
+
+# 7. Conservation du logo officiel & du wallpaper HD ("Dusk Gibbon")
+mkdir -p /usr/share/backgrounds/apeos
+
+# 7b. Thème Plymouth ApeOS ("Dusk Gibbon" : fond #131016 + logo + texte #ff7a3d)
+if [ -d /usr/share/plymouth/themes ] && [ -f /usr/share/backgrounds/apeos/logo.png ]; then
+    PLY_DIR="/usr/share/plymouth/themes/apeos"
+    mkdir -p "${PLY_DIR}"
+    cp /usr/share/backgrounds/apeos/logo.png "${PLY_DIR}/logo.png"
+
+    cat <<'EOF' > "${PLY_DIR}/apeos.plymouth"
+[Plymouth Theme]
+Name=ApeOS Dusk Gibbon
+Description=ApeOS Dusk Gibbon boot splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/apeos
+ScriptFile=/usr/share/plymouth/themes/apeos/apeos.script
+EOF
+
+    cat <<'EOF' > "${PLY_DIR}/apeos.script"
+Window.SetBackgroundTopColor(0.075, 0.063, 0.086);
+Window.SetBackgroundBottomColor(0.075, 0.063, 0.086);
+
+logo.image = Image("logo.png");
+logo.sprite = Sprite(logo.image);
+logo.sprite.SetX(Window.GetWidth() / 2 - logo.image.GetWidth() / 2);
+logo.sprite.SetY(Window.GetHeight() / 2 - logo.image.GetHeight() / 2 - 20);
+logo.sprite.SetOpacity(1);
+
+progress_box.image = Image.Text("A P E O S", 1.0, 0.478, 0.239, 1, "JetBrainsMono Nerd Font Bold 18");
+progress_box.sprite = Sprite(progress_box.image);
+progress_box.sprite.SetX(Window.GetWidth() / 2 - progress_box.image.GetWidth() / 2);
+progress_box.sprite.SetY(Window.GetHeight() / 2 + logo.image.GetHeight() / 2 + 14);
+
+fun refresh_callback() {
+}
+Plymouth.SetRefreshFunction(refresh_callback);
+EOF
+
+    if command -v plymouth-set-default-theme >/dev/null 2>&1; then
+        plymouth-set-default-theme -R apeos || true
+    fi
+fi
+
+# 7c. Thème LightDM GTK Greeter ("Dusk Gibbon" — 100 DPI)
+mkdir -p /etc/lightdm
+cat <<'EOF' > /etc/lightdm/lightdm-gtk-greeter.conf
+[greeter]
+background=/usr/share/backgrounds/apeos/wallpaper.png
+default-user-image=/usr/share/backgrounds/apeos/logo.png
+theme-name=Arc-Dark
+icon-theme-name=Papirus-Dark
+cursor-theme-name=Bibata-Modern-Ice
+cursor-theme-size=24
+font-name=JetBrainsMono Nerd Font 10
+xft-dpi=100
+xft-antialias=true
+xft-rgba=rgb
+indicators=~host;~spacer;~clock;~spacer;~power
+clock-format=%H:%M
+EOF
+
+# 7d. Branding & Nettoyage Live Calamares ("ApeOS 2.0 Dusk Gibbon")
+if [ -d /etc/calamares/branding/apeos ]; then
+    [ -f /usr/share/backgrounds/apeos/logo.png ] && cp -f /usr/share/backgrounds/apeos/logo.png /etc/calamares/branding/apeos/logo.png
+    [ -f /usr/share/backgrounds/apeos/wallpaper.png ] && cp -f /usr/share/backgrounds/apeos/wallpaper.png /etc/calamares/branding/apeos/welcome.png
+    if [ -f /etc/calamares/settings.conf ]; then
+        sed -i 's/^branding:.*/branding: apeos/' /etc/calamares/settings.conf
+        # Ajouter le module shellprocess (suppression de liveGibbon sur le SSD installé) juste après displaymanager
+        if ! grep -q '^[[:space:]]*- shellprocess' /etc/calamares/settings.conf; then
+            sed -i '/^[[:space:]]*- displaymanager$/a\  - shellprocess' /etc/calamares/settings.conf
+        fi
+    fi
+    # Ajouter wireshark, kvm et libvirt + shell Zsh par défaut pour le nouvel utilisateur Calamares
+    if [ -f /etc/calamares/modules/users.conf ]; then
+        for extra_grp in wireshark kvm libvirt; do
+            if ! grep -q " - ${extra_grp}$" /etc/calamares/modules/users.conf; then
+                sed -i "/- bluetooth$/a\    - ${extra_grp}" /etc/calamares/modules/users.conf
+            fi
+        done
+        if ! grep -q '^userShell:' /etc/calamares/modules/users.conf; then
+            echo 'userShell: /usr/bin/zsh' >> /etc/calamares/modules/users.conf
+        fi
+    fi
+    for desktop in /usr/share/applications/install-debian.desktop /usr/share/applications/calamares.desktop; do
+        if [ -f "${desktop}" ]; then
+            sed -i 's/^Name=.*/Name=Installer ApeOS/' "${desktop}"
+            sed -i 's/^Name\[fr\]=.*/Name[fr]=Installer ApeOS/' "${desktop}"
+            sed -i 's|^Icon=.*|Icon=/usr/share/backgrounds/apeos/logo.png|' "${desktop}"
+        fi
+    done
+fi
+
+# 7e. Activer le thème GRUB Retro Dusk Gibbon dans /etc/default/grub (pour installation SSD Calamares)
+if [ -f /etc/default/grub ] && [ -f /usr/share/grub/themes/apeos/theme.txt ]; then
+    sed -i '/^GRUB_THEME=/d' /etc/default/grub
+    echo 'GRUB_THEME="/usr/share/grub/themes/apeos/theme.txt"' >> /etc/default/grub
+    sed -i '/^GRUB_GFXMODE=/d' /etc/default/grub
+    echo 'GRUB_GFXMODE=1920x1080,auto' >> /etc/default/grub
+fi
+
+# 8. Générer les locales fr_FR.UTF-8 et en_US.UTF-8
+if [ -f /etc/locale.gen ]; then
+    sed -i 's/^# *fr_FR.UTF-8/fr_FR.UTF-8/' /etc/locale.gen
+    sed -i 's/^# *en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen
+    locale-gen || true
+fi
+
+# 8b. Pare-feu UFW, Bluetooth, zRAM & accélération du boot
+if command -v ufw >/dev/null 2>&1; then
+    ufw default deny incoming || true
+    ufw default allow outgoing || true
+    ufw --force enable || true
+fi
+if [ -f /lib/systemd/system/bluetooth.service ]; then
+    systemctl enable bluetooth.service || true
+fi
+if [ -f /lib/systemd/system/zramswap.service ]; then
+    systemctl enable zramswap.service || true
+fi
+if [ -f /lib/systemd/system/tlp.service ]; then
+    systemctl enable tlp.service || true
+fi
+if [ -f /lib/systemd/system/earlyoom.service ]; then
+    systemctl enable earlyoom.service || true
+fi
+if [ -f /lib/systemd/system/systemd-timesyncd.service ]; then
+    systemctl enable systemd-timesyncd.service || true
+fi
+if [ -f /lib/systemd/system/apparmor.service ]; then
+    systemctl enable apparmor.service || true
+fi
+# Activer libvirtd à la demande (socket) : 0 Mo RAM et 0 CPU tant que virt-manager n'est pas ouvert
+if [ -f /lib/systemd/system/libvirtd.socket ]; then
+    systemctl disable libvirtd.service 2>/dev/null || true
+    systemctl enable libvirtd.socket || true
+fi
+
+# Désactiver les services lents inutiles en session Live
+for svc in NetworkManager-wait-online.service apt-daily.timer apt-daily-upgrade.timer man-db.timer; do
+    systemctl disable "${svc}" 2>/dev/null || true
+    systemctl mask "${svc}" 2>/dev/null || true
+done
+
+# 9. Nettoyage des headers -dev (kew déjà compilé), orphelins & caches pour alléger le SquashFS
+apt-get purge -y \
+    libfaad-dev libtag1-dev libfftw3-dev libopus-dev libopusfile-dev \
+    libvorbis-dev libogg-dev libchafa-dev libglib2.0-dev libgdk-pixbuf-2.0-dev \
+    >/dev/null 2>&1 || true
+apt-get autoremove -y --purge >/dev/null 2>&1 || true
+apt-get clean || true
+rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* || true

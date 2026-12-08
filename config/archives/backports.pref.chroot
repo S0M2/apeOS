@@ -1,0 +1,4 @@
+# Prioriser le dernier noyau Linux, ses dépendances et ses firmwares depuis trixie-backports (Linux 7.3+)
+Package: linux-image-* linux-headers-* linux-base linux-sysctl-defaults firmware-*
+Pin: release n=trixie-backports
+Pin-Priority: 600

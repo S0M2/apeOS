@@ -1,0 +1,67 @@
+#!/bin/sh
+set -e
+
+echo "==> [ApeOS Binary Hook] Installation du thème GRUB Retro Dusk Gibbon + Persistence..."
+
+# Note : dans live-build, un hook .hook.binary s'exécute avec cwd = binary/
+THEME_SRC="../config/includes.binary/boot/grub/themes/apeos"
+THEME_DIR="boot/grub/themes/apeos"
+LIVE_THEME_DIR="boot/grub/live-theme"
+FONTS_DIR="boot/grub/fonts"
+mkdir -p "${THEME_DIR}" "${LIVE_THEME_DIR}" "${FONTS_DIR}"
+
+if [ -f /usr/share/grub/unicode.pf2 ]; then
+    cp -f /usr/share/grub/unicode.pf2 "${FONTS_DIR}/unicode.pf2"
+fi
+
+# Copier tout le thème Retro Dusk Gibbon (polices Jersey 10 .pf2, sprites, icônes, logo, wallpaper, theme.txt)
+if [ -d "${THEME_SRC}" ]; then
+    cp -a "${THEME_SRC}/." "${THEME_DIR}/"
+    cp -a "${THEME_SRC}/." "${LIVE_THEME_DIR}/"
+fi
+
+# Charger toutes les polices .pf2 du thème
+FONT_LOADS=""
+for pf2 in "${THEME_DIR}"/*.pf2; do
+    if [ -f "${pf2}" ]; then
+        fname=$(basename "${pf2}")
+        FONT_LOADS="${FONT_LOADS}loadfont /boot/grub/themes/apeos/${fname}
+"
+    fi
+done
+
+if [ -f "boot/grub/config.cfg" ]; then
+    sed -i 's|^set theme=.*|set theme=/boot/grub/themes/apeos/theme.txt|' "boot/grub/config.cfg"
+    cat <<EOF >> "boot/grub/config.cfg"
+set timeout=3
+insmod png
+insmod gfxterm
+insmod gfxmenu
+loadfont /boot/grub/fonts/unicode.pf2
+${FONT_LOADS}set gfxmode=1920x1080,auto
+set gfxpayload=keep
+terminal_output gfxterm
+set theme=/boot/grub/themes/apeos/theme.txt
+EOF
+fi
+
+GRUB_CFG="boot/grub/grub.cfg"
+if [ -f "${GRUB_CFG}" ]; then
+    sed -i 's/Live system/ApeOS 2.0 (Dusk Gibbon)/g' "${GRUB_CFG}"
+    sed -i 's/Debian GNU\/Linux Live/ApeOS 2.0 (Dusk Gibbon) Live/g' "${GRUB_CFG}"
+    sed -i 's/Debian GNU\/Linux/ApeOS 2.0 (Dusk Gibbon)/g' "${GRUB_CFG}"
+
+    LINUX_LINE=$(grep -m1 '^[[:space:]]*linux[[:space:]]' "${GRUB_CFG}" || true)
+    INITRD_LINE=$(grep -m1 '^[[:space:]]*initrd[[:space:]]' "${GRUB_CFG}" || true)
+    if [ -n "${LINUX_LINE}" ] && [ -n "${INITRD_LINE}" ]; then
+        cat <<EOF >> "${GRUB_CFG}"
+
+menuentry "ApeOS 2.0 (Dusk Gibbon) + Persistence" {
+${LINUX_LINE} persistence
+${INITRD_LINE}
+}
+EOF
+    fi
+
+    echo "==> [ApeOS Binary Hook] Thème GRUB Retro Dusk Gibbon installé avec succès dans boot/grub/."
+fi

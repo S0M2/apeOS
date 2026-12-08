@@ -1,0 +1,47 @@
+#!/bin/sh
+set -e
+
+echo "==> [ApeOS Hook] Création de l'utilisateur liveGibbon et autologin LightDM -> i3..."
+
+# S'assurer que le groupe wireshark existe
+groupadd -f wireshark
+groupadd -f autologin
+
+# Créer l'utilisateur liveGibbon (useradd accepte les majuscules contrairement à user-setup)
+if ! id -u liveGibbon >/dev/null 2>&1; then
+    useradd -m -s /usr/bin/zsh -c "Live Gibbon" liveGibbon
+fi
+
+# Mot de passe par défaut : live (identique en AZERTY et QWERTY)
+echo "liveGibbon:live" | chpasswd
+
+# Groupes utiles (sudo, réseau, wireshark, autologin, kvm/libvirt...)
+for grp in sudo audio cdrom dip video plugdev netdev wireshark autologin kvm libvirt; do
+    if getent group "$grp" >/dev/null 2>&1; then
+        usermod -aG "$grp" liveGibbon
+    fi
+done
+
+# Sudo sans mot de passe pour liveGibbon
+cat <<'EOF' > /etc/sudoers.d/liveGibbon
+liveGibbon ALL=(ALL:ALL) NOPASSWD: ALL
+EOF
+chmod 440 /etc/sudoers.d/liveGibbon
+
+# Vérifier que /home/liveGibbon contient bien les configs de /etc/skel
+chown -R liveGibbon:liveGibbon /home/liveGibbon
+
+# Configuration LightDM autologin -> liveGibbon sur i3
+mkdir -p /etc/lightdm/lightdm.conf.d
+cat <<'EOF' > /etc/lightdm/lightdm.conf.d/50-apeos-autologin.conf
+[Seat:*]
+autologin-user=liveGibbon
+autologin-user-timeout=0
+autologin-session=i3
+user-session=i3
+EOF
+
+# Vérification explicite pendant le build
+id liveGibbon
+test -f /home/liveGibbon/.config/i3/config
+echo "==> [ApeOS Hook] Utilisateur liveGibbon vérifié avec succès !"

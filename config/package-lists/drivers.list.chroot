@@ -1,0 +1,11 @@
+# Firmwares matériels (Wi-Fi, Bluetooth, Ethernet, GPU, Audio, USB)
+firmware-linux
+firmware-iwlwifi
+firmware-realtek
+firmware-atheros
+firmware-brcm80211
+firmware-misc-nonfree
+
+# Accélération graphique Mesa (Intel, AMD, VirGL/QEMU)
+libgl1-mesa-dri
+mesa-vulkan-drivers

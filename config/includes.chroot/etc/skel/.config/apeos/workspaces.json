@@ -1,0 +1,8 @@
+[
+  {"num": 1, "name": "TERM",      "icon": "󰆍", "color": "#ff7a3d", "assign": ""},
+  {"num": 2, "name": "WEB",       "icon": "󰈹", "color": "#be7ef2", "assign": "firefox-esr"},
+  {"num": 3, "name": "RECON",     "icon": "󰓾", "color": "#7bc496", "assign": ""},
+  {"num": 4, "name": "EXPLOIT",   "icon": "󰒃", "color": "#f25f5c", "assign": ""},
+  {"num": 5, "name": "FORENSICS", "icon": "󰍛", "color": "#f5a97f", "assign": ""},
+  {"num": 6, "name": "MISC",      "icon": "󰝚", "color": "#f3ece7", "assign": ""}
+]

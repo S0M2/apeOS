@@ -1,0 +1,4 @@
+# Style Qt sûr pour Qt5 ET Qt6 (ne pas forcer qt5ct globalement sous Debian 13)
+QT_STYLE_OVERRIDE=Fusion
+XCURSOR_THEME=Bibata-Modern-Ice
+XCURSOR_SIZE=24

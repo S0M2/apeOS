@@ -1,0 +1,32 @@
+# ApeOS — Zathura PDF Reader ("Dusk Gibbon")
+set font "JetBrainsMono Nerd Font 11"
+set selection-clipboard clipboard
+set adjust-open "best-fit"
+set pages-per-row 1
+set scroll-page-aware "true"
+
+# Palette Dusk Gibbon
+set default-bg "#131016"
+set default-fg "#f3ece7"
+set statusbar-bg "#1d1822"
+set statusbar-fg "#9e919b"
+set inputbar-bg "#1d1822"
+set inputbar-fg "#f3ece7"
+set notification-bg "#1d1822"
+set notification-fg "#f5a97f"
+set notification-error-bg "#1d1822"
+set notification-error-fg "#f25f5c"
+set notification-warning-bg "#1d1822"
+set notification-warning-fg "#ff7a3d"
+set highlight-color "#be7ef2"
+set highlight-active-color "#ff7a3d"
+set completion-bg "#1d1822"
+set completion-fg "#f3ece7"
+set completion-highlight-bg "#2f2738"
+set completion-highlight-fg "#ff7a3d"
+
+# Mode sombre automatique sur les PDF (Ctrl+R pour basculer)
+set recolor "true"
+set recolor-keephue "true"
+set recolor-lightcolor "#131016"
+set recolor-darkcolor "#f3ece7"

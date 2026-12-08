@@ -1,0 +1,114 @@
+name: Release — Build & Publication ISO Multi-Arch
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag de release (ex: v2.0.0)'
+        required: true
+        default: 'v2.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-iso:
+    name: Build ISO (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Libérer de l'espace disque sur le runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost || true
+          df -h
+
+      - name: Construire l'ISO ApeOS (${{ matrix.arch }})
+        run: |
+          make build ARCH=${{ matrix.arch }}
+
+      - name: Préparer les artefacts de release (découpage auto si > 1.9 Go)
+        run: |
+          mkdir -p release-assets
+          ISO="output/apeos-${{ matrix.arch }}.iso"
+          cp "${ISO}.sha256" "release-assets/"
+          SIZE=$(stat -c%s "${ISO}")
+          LIMIT=$((1900 * 1024 * 1024))
+          if [ "${SIZE}" -gt "${LIMIT}" ]; then
+            split -b 1900M "${ISO}" "release-assets/apeos-${{ matrix.arch }}.iso.part"
+          else
+            cp "${ISO}" "release-assets/"
+          fi
+          ls -lh release-assets/
+
+      - name: Upload artefacts (${{ matrix.arch }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: apeos-${{ matrix.arch }}
+          path: release-assets/*
+          retention-days: 7
+
+  publish-release:
+    name: Publier la GitHub Release
+    needs: build-iso
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Télécharger tous les artefacts ISO
+        uses: actions/download-artifact@v4
+        with:
+          path: all-assets
+          merge-multiple: true
+
+      - name: Compiler les binaires standalone apeos
+        run: |
+          cd config/includes.chroot/usr/local/src/apeos
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o "${GITHUB_WORKSPACE}/all-assets/apeos-cli-linux-amd64" .
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o "${GITHUB_WORKSPACE}/all-assets/apeos-cli-linux-arm64" .
+
+      - name: Déterminer le tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "tag=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publier sur GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "ApeOS ${{ steps.meta.outputs.tag }} (Dusk Gibbon)"
+          generate_release_notes: true
+          files: all-assets/*
+          body: |
+            ## ApeOS ${{ steps.meta.outputs.tag }} — Dusk Gibbon (Debian 13 Trixie)
+
+            ### Téléchargement & Vérification
+            Si une image ISO dépasse la limite GitHub de 2 Go par fichier, elle est publiée en segments `.partaa`, `.partab` :
+            ```bash
+            # Reconstituer et vérifier l'ISO AMD64
+            cat apeos-amd64.iso.part* > apeos-amd64.iso
+            sha256sum -c apeos-amd64.iso.sha256
+
+            # Reconstituer et vérifier l'ISO ARM64
+            cat apeos-arm64.iso.part* > apeos-arm64.iso
+            sha256sum -c apeos-arm64.iso.sha256
+            ```
+
+            - **Utilisateur Live** : `liveGibbon` (mot de passe : `live`) — supprimé automatiquement lors de l'installation SSD via Calamares.
